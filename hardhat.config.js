@@ -1,5 +1,5 @@
 
-require("@nomicfoundation/hardhat-toolbox");
+/* require("@nomicfoundation/hardhat-toolbox");
 
 module.exports = {
   solidity: {
@@ -17,4 +17,42 @@ module.exports = {
     },
   },
 };
+*/
 
+require("@nomicfoundation/hardhat-toolbox");
+
+module.exports = {
+  solidity: {
+    version: "0.8.28",
+    settings: {
+      evmVersion: "cancun",
+
+      optimizer: {
+        enabled: true,
+        runs: 200
+      },
+
+      modelChecker: {
+        engine: "chc",
+        targets: [
+          "assert",
+          "underflow",
+          "overflow",
+          "divByZero",
+          "outOfBounds"
+        ],
+        timeout: 20000
+      }
+    }
+  },
+
+  networks: {
+    hardhat: {
+      allowUnlimitedContractSize: true
+    },
+
+    localhost: {
+      url: "http://127.0.0.1:8545"
+    }
+  }
+};

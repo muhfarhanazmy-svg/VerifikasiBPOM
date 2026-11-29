@@ -1,6 +1,8 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
+
+/// #experimental SMTChecker
+pragma experimental SMTChecker;
  
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
  
@@ -15,7 +17,6 @@ contract SertifikasiProduk is ERC721 {
  
     mapping(address => bool) public produsen;
     mapping(address => bool) public distributor;
-    mapping(address => bool) public toko;
  
     modifier onlyAdmin() {
         require(msg.sender == admin, "Hanya admin");
@@ -37,11 +38,6 @@ contract SertifikasiProduk is ERC721 {
         _;
     }
  
-    modifier onlyToko() {
-        require(toko[msg.sender], "Bukan toko");
-        _;
-    }
- 
     // =====================================================
     // 2. STATUS DAN STRUKTUR DATA
     // =====================================================
@@ -55,7 +51,6 @@ contract SertifikasiProduk is ERC721 {
     enum StatusDistribusi {
         BELUM_DIMULAI,
         MENUNGGU_DISTRIBUTOR,
-        MENUNGGU_TOKO,
         SELESAI
     }
  
@@ -175,18 +170,6 @@ contract SertifikasiProduk is ERC721 {
         distributor[akun] = aktif;
  
         emit RoleDiatur("Distributor", akun, aktif);
-    }
- 
-    function setToko(
-        address akun,
-        bool aktif
-    ) external onlyAdmin {
-        require(akun != address(0), "Alamat tidak valid");
-        require(akun != admin, "Admin bukan toko");
- 
-        toko[akun] = aktif;
- 
-        emit RoleDiatur("Toko", akun, aktif);
     }
  
     // =====================================================
@@ -335,46 +318,18 @@ contract SertifikasiProduk is ERC721 {
             "Bukan giliran distributor"
         );
  
-        p.statusDistribusi = StatusDistribusi.MENUNGGU_TOKO;
+        StatusDistribusi statusSebelumnya = p.statusDistribusi;
+
+        p.statusDistribusi = StatusDistribusi.SELESAI;
+
+        assert(
+            uint8(p.statusDistribusi) >=
+            uint8(statusSebelumnya)
+        );
  
         _catatRiwayat(
             batchId,
             "Batch diterima distributor",
-            lokasi
-        );
- 
-        emit DistribusiDiperbarui(
-            batchId,
-            p.statusDistribusi,
-            msg.sender
-        );
-    }
- 
-    // =====================================================
-    // 10. TOKO MENERIMA PRODUK
-    // =====================================================
- 
-    function terimaToko(
-        string calldata batchId,
-        string calldata lokasi
-    ) external onlyToko {
-        Produk storage p = daftarProduk[batchId];
- 
-        require(p.terdaftar, "Batch tidak ditemukan");
-        require(
-            p.statusBPOM == StatusBPOM.TERVERIFIKASI,
-            "Batch tidak terverifikasi"
-        );
-        require(
-            p.statusDistribusi == StatusDistribusi.MENUNGGU_TOKO,
-            "Distributor belum menerima batch"
-        );
- 
-        p.statusDistribusi = StatusDistribusi.SELESAI;
- 
-        _catatRiwayat(
-            batchId,
-            "Batch diterima toko",
             lokasi
         );
  
@@ -481,10 +436,6 @@ contract SertifikasiProduk is ERC721 {
             status == StatusDistribusi.MENUNGGU_DISTRIBUTOR
         ) {
             return "MENUNGGU DISTRIBUTOR";
-        } else if (
-            status == StatusDistribusi.MENUNGGU_TOKO
-        ) {
-            return "MENUNGGU TOKO";
         } else {
             return "SELESAI";
         }
@@ -532,4 +483,3 @@ contract SertifikasiProduk is ERC721 {
         );
     }
 }
- 
