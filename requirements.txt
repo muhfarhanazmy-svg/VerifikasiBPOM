@@ -1,0 +1,14 @@
+# Dependensi runtime aplikasi Streamlit (Verifikasi BPOM).
+#
+# Catatan penting:
+# - eth-tester 0.14 masih beta, tetapi diperlukan oleh Web3.py 7.x agar
+#   Mode Demo (EVM in-memory) bisa berjalan tanpa node blockchain.
+# - py-evm dipakai sebagai backend eth-tester.
+# - eth-hash[pycryptodome] menghindari kompilasi paket safe-pysha3 yang
+#   sering gagal di Windows dan Streamlit Community Cloud.
+streamlit>=1.40,<2.0
+web3>=7.6,<8.0
+eth-tester==0.14.0b1
+py-evm>=0.12.0b2,<0.13
+eth-hash[pycryptodome]>=0.7
+python-dotenv>=1.0,<2.0

@@ -1,11 +1,15 @@
 # Python
 .venv/
+venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
-# Environment variables
+# Environment variables & secrets
 .env
 .env.*
+!.env.example
+.streamlit/secrets.toml
 
 # Node.js
 node_modules/
@@ -13,7 +17,17 @@ node_modules/
 # Hardhat
 artifacts/
 cache/
+coverage/
+coverage.json
+
+# Deployment lokal
+deployments/chain-31337.json
 
 # OS
 .DS_Store
 Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+.opencode/
