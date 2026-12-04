@@ -794,9 +794,12 @@ Lihat `docs/DEPLOYMENT.md` untuk langkah lengkap.
 
         if akun:
             roles = chain.daftar_role(konteks.kontrak, akun.alamat)
-            saldo = float(konteks.w3.from_wei(
-                konteks.w3.eth.get_balance(akun.alamat), "ether"
-            ))
+            alamat_akun = Web3.to_checksum_address(akun.alamat)
+            saldo = float(
+                konteks.w3.from_wei(
+                    konteks.w3.eth.get_balance(alamat_akun), "ether"
+                )
+            )
             ui.kartu(
                 "Wallet",
                 [
