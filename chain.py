@@ -337,34 +337,43 @@ def _normalisasi_key(private_key: str) -> str:
         key = "0x" + key
     return key
 
-
 def _akun_rpc(w3: Web3) -> list[Akun]:
     sumber = [
-        ("PRIVATE_KEY", "Admin"),
         ("ADMIN_PRIVATE_KEY", "Admin"),
         ("BPOM_PRIVATE_KEY", "BPOM"),
         ("PRODUSEN_PRIVATE_KEY", "Produsen"),
         ("DISTRIBUTOR_PRIVATE_KEY", "Distributor"),
     ]
+
+    # Kompatibilitas dengan konfigurasi Hardhat sebelumnya.
+    if not _rahasia("ADMIN_PRIVATE_KEY"):
+        sumber.insert(0, ("SEPOLIA_PRIVATE_KEY", "Admin"))
+
     akun: list[Akun] = []
     terlihat: set[str] = set()
 
     for nama_env, label in sumber:
-        if nama_env == "PRIVATE_KEY" and _rahasia("ADMIN_PRIVATE_KEY"):
-            continue
         key = _rahasia(nama_env)
+
         if not key:
             continue
+
         key = _normalisasi_key(key)
+
         try:
             alamat = w3.eth.account.from_key(key).address
-        except Exception as exc:  # noqa: BLE001
-            raise ChainError(f"{nama_env} bukan private key yang valid.") from exc
+        except Exception as exc:
+            raise ChainError(
+                f"{nama_env} bukan private key yang valid."
+            ) from exc
 
         alamat = Web3.to_checksum_address(alamat)
+
         if alamat.lower() in terlihat:
             continue
+
         terlihat.add(alamat.lower())
+
         akun.append(
             Akun(
                 alamat=alamat,
@@ -373,6 +382,7 @@ def _akun_rpc(w3: Web3) -> list[Akun]:
                 unlocked=False,
             )
         )
+
     return akun
 
 
