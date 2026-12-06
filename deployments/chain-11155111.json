@@ -1,9 +1,10 @@
 {
   "contractName": "SertifikasiProduk",
-  "address": "0x8AdFf52B4c8b3E0c10f477e47bFDEc48e99eeDd3",
+  "contractVersion": "2.1.0",
+  "address": "0x9fD11B3D13268D9D0B013651fd9a67a70Ca736f3",
   "network": "sepolia",
   "chainId": 11155111,
   "deployer": "0x67EC9A62d6C1C07E5588461eA26C95418dC71B11",
-  "transactionHash": "0x9f2fbcfc56c455a54127eb338333ac399ac14368a6dc3263ed48ed2459cc87a2",
-  "deployedAt": "2026-12-05T07:52:25.726Z"
+  "transactionHash": "0x49a0215043d33deaf385b3dea21c8cdd4f6b5f6d1bf0e5af06a22310dd48edb5",
+  "deployedAt": "2026-12-06T10:42:36.035Z"
 }
