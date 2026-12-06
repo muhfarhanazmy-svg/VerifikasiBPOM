@@ -2,7 +2,7 @@
 // Jalankan setelah deploy: npm run seed:local
 //
 // Akun Hardhat:
-//   #0 Admin, #1 BPOM, #2 Produsen, #3 Distributor
+//   #0 Admin, #1 BPOM, #2 Produsen
 
 const hre = require("hardhat");
 const fs = require("fs");
@@ -27,11 +27,11 @@ function bacaAlamat() {
 
 async function main() {
   const signers = await hre.ethers.getSigners();
-  if (signers.length < 4) {
-    throw new Error("Butuh minimal 4 akun Hardhat.");
+  if (signers.length < 3) {
+    throw new Error("Butuh minimal 3 akun Hardhat.");
   }
 
-  const [admin, bpom, produsen, distributor] = signers;
+  const [admin, bpom, produsen] = signers;
   const address = bacaAlamat();
   const kontrak = await hre.ethers.getContractAt(
     "SertifikasiProduk",
@@ -47,11 +47,6 @@ async function main() {
       await kontrak.connect(admin).setProdusen(produsen.address, true)
     ).wait();
   }
-  if (!(await kontrak.distributor(distributor.address))) {
-    await (
-      await kontrak.connect(admin).setDistributor(distributor.address, true)
-    ).wait();
-  }
 
   const data = [
     {
@@ -61,7 +56,6 @@ async function main() {
       kadaluarsa: "2028-01-10",
       nomorBPOM: "MD 123456789012",
       terima: true,
-      distribusi: true,
     },
     {
       batch: "DEMO-002",
@@ -70,7 +64,6 @@ async function main() {
       kadaluarsa: "2027-02-01",
       nomorBPOM: "",
       terima: null,
-      distribusi: false,
     },
     {
       batch: "DEMO-003",
@@ -79,33 +72,31 @@ async function main() {
       kadaluarsa: "2026-12-01",
       nomorBPOM: "",
       terima: false,
-      distribusi: false,
     },
   ];
 
   console.log("Mendaftarkan produk contoh...");
   for (const item of data) {
-    const sudahAda = await kontrak.tokenBatch(item.batch);
     const produk = await kontrak
       .lihatProduk(item.batch)
       .catch(() => null);
 
-    if (!produk) {
-      await (
-        await kontrak
-          .connect(produsen)
-          .tambahProduk(
-            item.batch,
-            item.nama,
-            item.produksi,
-            item.kadaluarsa
-          )
-      ).wait();
-      console.log(`  + ${item.batch} didaftarkan`);
-    } else {
+    if (produk) {
       console.log(`  = ${item.batch} sudah ada, dilewati`);
       continue;
     }
+
+    await (
+      await kontrak
+        .connect(produsen)
+        .tambahProduk(
+          item.batch,
+          item.nama,
+          item.produksi,
+          item.kadaluarsa
+        )
+    ).wait();
+    console.log(`  + ${item.batch} didaftarkan`);
 
     if (item.terima === true) {
       await (
@@ -119,15 +110,6 @@ async function main() {
           )
       ).wait();
       console.log(`  + ${item.batch} diverifikasi BPOM`);
-
-      if (item.distribusi) {
-        await (
-          await kontrak
-            .connect(distributor)
-            .terimaDistributor(item.batch, "Gudang Jakarta")
-        ).wait();
-        console.log(`  + ${item.batch} diterima distributor`);
-      }
     } else if (item.terima === false) {
       await (
         await kontrak
@@ -136,10 +118,6 @@ async function main() {
       ).wait();
       console.log(`  + ${item.batch} ditolak BPOM`);
     }
-
-    if (sudahAda > 0n) {
-      console.log(`  = NFT ${item.batch} sudah ada`);
-    }
   }
 
   console.log("");
@@ -147,7 +125,6 @@ async function main() {
   console.log(`Admin      : ${admin.address}`);
   console.log(`BPOM       : ${bpom.address}`);
   console.log(`Produsen   : ${produsen.address}`);
-  console.log(`Distributor: ${distributor.address}`);
 }
 
 main().catch((error) => {

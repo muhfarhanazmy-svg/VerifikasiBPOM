@@ -127,7 +127,7 @@ npx hardhat verify --network sepolia <ALAMAT_KONTRAK>
 ### 4.2 Atur role setelah deploy
 
 Deployer otomatis menjadi Admin. Gunakan halaman **Pengaturan Akun** atau
-console Hardhat untuk mengatur BPOM, Produsen, dan Distributor.
+console Hardhat untuk mengatur BPOM dan Produsen.
 
 Contoh via console:
 
@@ -139,7 +139,6 @@ npx hardhat console --network sepolia
 const k = await ethers.getContractAt("SertifikasiProduk", "<ALAMAT>");
 await k.setBPOM("<ALAMAT_BPOM>");
 await k.setProdusen("<ALAMAT_PRODUSEN>", true);
-await k.setDistributor("<ALAMAT_DISTRIBUTOR>", true);
 ```
 
 ### 4.3 Secrets Streamlit Cloud
@@ -155,14 +154,14 @@ CONTRACT_ADDRESS = "0x..."
 # ADMIN_PRIVATE_KEY = "0x..."
 # BPOM_PRIVATE_KEY = "0x..."
 # PRODUSEN_PRIVATE_KEY = "0x..."
-# DISTRIBUTOR_PRIVATE_KEY = "0x..."
 ```
 
 Catatan:
 
 - `CHAIN_ID` mencegah aplikasi tidak sengaja terhubung ke jaringan lain.
 - `CONTRACT_ADDRESS` harus alamat kontrak di jaringan yang sesuai.
-- Nama variabel lain yang didukung: `PRIVATE_KEY` (alias admin).
+- Nama variabel lain yang didukung: `SEPOLIA_PRIVATE_KEY` (alias admin,
+  kompatibel dengan `hardhat.config.js`).
 - Private key dibaca dari Streamlit Secrets lebih dulu, lalu environment variable.
 - Penandatanganan dilakukan lokal oleh `web3.py`; private key tidak dikirim ke RPC.
 
@@ -207,7 +206,7 @@ npm run seed:local
 streamlit run app.py
 ```
 
-Aplikasi membaca `deployment.json` (chain ID 31337). Pilih akun #0–#3 di sidebar.
+Aplikasi membaca `deployment.json` (chain ID 31337). Pilih akun #0–#2 di sidebar.
 
 ### 5.3 Memaksa mode tertentu
 
@@ -221,23 +220,94 @@ CHAIN_ID=31337
 
 ---
 
-## 6. Alur Update Setelah Perubahan Kontrak
+## 6. Alur Update dan Deploy Ulang Kontrak
 
-Setiap kali `contracts/Verifikasi.sol` berubah:
+Kontrak **tidak dapat di-upgrade**. Setiap perubahan `contracts/Verifikasi.sol`
+(termasuk penghapusan role distributor) wajib diikuti **deploy alamat baru**.
+Kontrak lama tetap ada di blockchain, tetapi aplikasi akan menolaknya karena
+penanda `versiKontrak` tidak cocok.
+
+### 6.1 Build dan uji
 
 ```bash
-npm test                 # 38 test
+npm test                 # 33 test
 npm run build            # compile + export build/SertifikasiProduk.json
-git add build/           # artefak WAJIB ikut di-commit
-git commit -m "feat(contract): ..."
+git add build/SertifikasiProduk.json
+git commit -m "feat(contract): hapus alur distributor"
 git push
 ```
 
-Jika kontrak berubah dan sudah di-deploy, **deploy alamat baru** lalu perbarui
-`CONTRACT_ADDRESS` di Secrets. Kontrak lama tidak dapat di-upgrade.
+`build/SertifikasiProduk.json` **wajib ikut di-commit** karena Streamlit Cloud
+tidak menjalankan Hardhat.
 
-Untuk perubahan UI saja (`app.py`, `chain.py`, `ui.py`), cukup commit dan push;
-Streamlit Cloud akan redeploy otomatis.
+### 6.2 Deploy kontrak baru ke Sepolia
+
+```bash
+npm run deploy:sepolia
+```
+
+Alamat baru otomatis ditulis ke `deployments/chain-11155111.json`. Catat
+`address` dari file tersebut. Kontrak baru dimulai tanpa data dan tanpa role
+selain Admin (deployer). Untuk Streamlit Cloud, tetap isi `CONTRACT_ADDRESS` di
+Secrets karena nilai Secrets diprioritaskan di atas file deployment.
+
+### 6.3 Atur role di kontrak baru
+
+Buka halaman **Pengaturan Akun** setelah aplikasi diarahkan ke alamat baru,
+atau gunakan console:
+
+```bash
+npx hardhat console --network sepolia
+```
+
+```javascript
+const k = await ethers.getContractAt("SertifikasiProduk", "<ALAMAT_BARU>");
+await k.setBPOM("<ALAMAT_BPOM>");
+await k.setProdusen("<ALAMAT_PRODUSEN>", true);
+```
+
+### 6.4 Perbarui Streamlit Community Cloud
+
+1. Buka dashboard Streamlit → app → **Settings** → **Secrets**.
+2. Ganti `CONTRACT_ADDRESS` dengan alamat kontrak baru.
+3. Hapus baris `DISTRIBUTOR_PRIVATE_KEY` jika masih ada.
+4. Simpan. Streamlit akan restart otomatis; jika tidak, klik
+   **Manage app → Reboot app**.
+5. Pastikan halaman **Tentang Proyek** menampilkan alamat baru.
+
+Jika `CONTRACT_ADDRESS` masih menunjuk kontrak lama, aplikasi akan berhenti
+dengan pesan:
+
+```text
+Versi kontrak tidak cocok: on-chain=2.0.0, aplikasi=2.1.0.
+```
+
+### 6.5 Data lama tidak ikut otomatis
+
+Data produk dan riwayat tersimpan di kontrak lama dan **tidak dapat dipindahkan
+otomatis**. Setelah pindah alamat:
+
+- daftarkan ulang batch lewat akun Produsen, lalu verifikasi ulang lewat akun
+  BPOM; atau
+- gunakan data lama hanya sebagai arsip/bukti di block explorer.
+
+Kontrak lama tetap dapat dibaca langsung di Etherscan, tetapi tidak lagi dipakai
+aplikasi.
+
+### 6.6 Deploy ulang lokal
+
+```bash
+npm run deploy:local
+npm run seed:local
+```
+
+Lalu restart `streamlit run app.py` (atau klik **Reset Data Demo** jika memakai
+Mode Demo) agar alamat baru di `deployment.json` terbaca.
+
+### 6.7 Perubahan UI saja
+
+Untuk perubahan `app.py`, `chain.py`, `ui.py`, atau dokumentasi tanpa mengubah
+kontrak, cukup commit dan push; Streamlit Cloud akan redeploy otomatis.
 
 ---
 
@@ -253,6 +323,8 @@ Streamlit Cloud akan redeploy otomatis.
 | `ABI tidak cocok dengan kontrak terbaru` | ABI lama | `npm run build` lalu commit ulang |
 | `Tidak bisa terhubung ke RPC` | RPC salah/down | Periksa `RPC_URL`, coba endpoint lain |
 | `Tidak ada kontrak di alamat ...` | Alamat salah jaringan / kontrak belum deploy | Periksa `CONTRACT_ADDRESS` dan `CHAIN_ID` |
+| `Versi kontrak tidak cocok` | `CONTRACT_ADDRESS` masih menunjuk kontrak lama | Deploy kontrak baru lalu perbarui `CONTRACT_ADDRESS` |
+| `Kontrak ... tidak memiliki penanda versi` | Alamat kontrak versi 2.0.0 atau bukan kontrak proyek | Deploy ulang dengan `npm run deploy:sepolia` |
 | `Chain ID tidak sesuai` | `CHAIN_ID` tidak cocok dengan RPC | Samakan dengan chain RPC (Sepolia = 11155111) |
 | Transaksi `nonce too low` | Transaksi lain masih pending | Tunggu konfirmasi; aplikasi memakai nonce `pending` dan lock internal |
 | `insufficient funds` | Saldo testnet habis | Isi faucet Sepolia |
@@ -272,8 +344,8 @@ Log build dan runtime dapat dilihat di dashboard Streamlit Cloud:
 - [ ] Halaman Tentang menampilkan alamat kontrak dan versi compiler.
 - [ ] Tambah Produk berhasil dengan akun Produsen.
 - [ ] Verifikasi BPOM berhasil dan NFT diterbitkan.
-- [ ] Distributor dapat menerima batch.
 - [ ] Riwayat produk muncul di Detail Produk.
+- [ ] Versi kontrak on-chain sama dengan versi aplikasi (2.1.0).
 - [ ] Tidak ada private key asli di repository/log.
 - [ ] Secrets hanya berisi nilai yang memang ingin dipublikasikan.
 - [ ] Untuk Sepolia: alamat kontrak terverifikasi di Etherscan (opsional).

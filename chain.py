@@ -28,6 +28,7 @@ load_dotenv(BASE_DIR / ".env", override=False)
 
 ZERO = "0x0000000000000000000000000000000000000000"
 DEFAULT_RPC = "http://127.0.0.1:8545"
+VERSI_KONTRAK = "2.1.0"
 BUILD_FILE = BASE_DIR / "build" / "SertifikasiProduk.json"
 ARTIFACT_FILE = (
     BASE_DIR
@@ -41,7 +42,7 @@ FUNGSI_WAJIB = {
     "admin",
     "bpom",
     "produsen",
-    "distributor",
+    "versiKontrak",
     "semuaBatchId",
     "lihatProduk",
     "lihatJumlahRiwayat",
@@ -49,10 +50,8 @@ FUNGSI_WAJIB = {
     "tokenBatch",
     "tambahProduk",
     "verifikasiBPOM",
-    "terimaDistributor",
     "setBPOM",
     "setProdusen",
-    "setDistributor",
 }
 
 # Satu lock agar transaksi dari beberapa sesi Streamlit tidak berebut nonce.
@@ -315,7 +314,27 @@ def _buat_kontrak(w3: Web3, artefak: Artefak, alamat: str) -> Any:
             "Deploy ulang atau periksa CONTRACT_ADDRESS."
         )
 
-    return w3.eth.contract(address=alamat_checksum, abi=artefak.abi)
+    kontrak = w3.eth.contract(address=alamat_checksum, abi=artefak.abi)
+
+    # Tolak kontrak lama (mis. versi yang masih memiliki role distributor)
+    # agar aplikasi tidak diam-diam memakai deployment usang.
+    try:
+        versi = str(kontrak.functions.versiKontrak().call())
+    except Exception as exc:  # noqa: BLE001
+        raise ChainError(
+            f"Kontrak di {alamat_checksum} tidak memiliki penanda versi. "
+            "Kemungkinan alamat masih menunjuk ke kontrak lama. Deploy "
+            "kontrak baru lalu perbarui CONTRACT_ADDRESS."
+        ) from exc
+
+    if versi != VERSI_KONTRAK:
+        raise ChainError(
+            f"Versi kontrak tidak cocok: on-chain={versi}, "
+            f"aplikasi={VERSI_KONTRAK}. Deploy kontrak baru lalu perbarui "
+            "CONTRACT_ADDRESS."
+        )
+
+    return kontrak
 
 
 def _akun_lokal(w3: Web3) -> list[Akun]:
@@ -342,7 +361,6 @@ def _akun_rpc(w3: Web3) -> list[Akun]:
         ("ADMIN_PRIVATE_KEY", "Admin"),
         ("BPOM_PRIVATE_KEY", "BPOM"),
         ("PRODUSEN_PRIVATE_KEY", "Produsen"),
-        ("DISTRIBUTOR_PRIVATE_KEY", "Distributor"),
     ]
 
     # Kompatibilitas dengan konfigurasi Hardhat sebelumnya.
@@ -469,7 +487,7 @@ def sambung_lokal(peringatan: str | None = None) -> Konteks:
 def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
     """Isi role dan produk contoh. Aman jika ada langkah yang gagal."""
 
-    admin, bpom, produsen, distributor = akun[:4]
+    admin, bpom, produsen = akun[:3]
 
     def kirim(fungsi: Any, pengirim: Akun) -> None:
         tx_hash = fungsi.transact({"from": pengirim.alamat})
@@ -479,7 +497,6 @@ def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
 
     kirim(kontrak.functions.setBPOM(bpom.alamat), admin)
     kirim(kontrak.functions.setProdusen(produsen.alamat, True), admin)
-    kirim(kontrak.functions.setDistributor(distributor.alamat, True), admin)
 
     data = [
         {
@@ -489,7 +506,6 @@ def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
             "kadaluarsa": "2028-01-10",
             "nomor": "MD 123456789012",
             "terima": True,
-            "distribusi": True,
         },
         {
             "batch": "DEMO-002",
@@ -498,7 +514,6 @@ def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
             "kadaluarsa": "2027-02-01",
             "nomor": "",
             "terima": None,
-            "distribusi": False,
         },
         {
             "batch": "DEMO-003",
@@ -507,7 +522,6 @@ def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
             "kadaluarsa": "2026-12-01",
             "nomor": "",
             "terima": False,
-            "distribusi": False,
         },
     ]
 
@@ -529,13 +543,6 @@ def _seed_demo(w3: Web3, kontrak: Any, akun: list[Akun]) -> None:
                 ),
                 bpom,
             )
-            if item["distribusi"]:
-                kirim(
-                    kontrak.functions.terimaDistributor(
-                        item["batch"], "Gudang Jakarta"
-                    ),
-                    distributor,
-                )
         elif item["terima"] is False:
             kirim(
                 kontrak.functions.verifikasiBPOM(
@@ -570,7 +577,7 @@ def sambung_demo(peringatan: str | None = None) -> Konteks:
     chain_id = int(w3.eth.chain_id)
 
     akun_mentah = list(w3.eth.accounts)
-    if len(akun_mentah) < 4:
+    if len(akun_mentah) < 3:
         raise ChainError("EVM demo tidak menyediakan cukup akun.")
 
     factory = w3.eth.contract(abi=artefak.abi, bytecode=artefak.bytecode)
@@ -584,7 +591,7 @@ def sambung_demo(peringatan: str | None = None) -> Konteks:
         abi=artefak.abi,
     )
 
-    label = ["Admin (demo)", "BPOM (demo)", "Produsen (demo)", "Distributor (demo)"]
+    label = ["Admin (demo)", "BPOM (demo)", "Produsen (demo)"]
     akun = [
         Akun(
             alamat=Web3.to_checksum_address(alamat),
@@ -760,8 +767,6 @@ def daftar_role(kontrak: Any, alamat: str) -> list[str]:
         roles.append("BPOM")
     if kontrak.functions.produsen(alamat).call():
         roles.append("Produsen")
-    if kontrak.functions.distributor(alamat).call():
-        roles.append("Distributor")
     return roles
 
 
@@ -772,8 +777,6 @@ def punya_role(kontrak: Any, alamat: str, role: str) -> bool:
         return _sama_alamat(alamat, kontrak.functions.bpom().call())
     if role == "Produsen":
         return bool(kontrak.functions.produsen(alamat).call())
-    if role == "Distributor":
-        return bool(kontrak.functions.distributor(alamat).call())
     return False
 
 
@@ -789,7 +792,6 @@ def ambil_semua_produk(kontrak: Any) -> list[dict[str, Any]]:
                 p["tanggalKadaluarsa"],
                 p["alamatProdusen"],
                 p["statusBPOM"],
-                p["statusDistribusi"],
             ]
         else:
             p = list(p)
@@ -803,7 +805,6 @@ def ambil_semua_produk(kontrak: Any) -> list[dict[str, Any]]:
                 "kadaluarsa": p[3],
                 "produsen": p[4],
                 "status": int(p[5]),
-                "distribusi": int(p[6]),
             }
         )
     return hasil

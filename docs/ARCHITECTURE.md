@@ -1,7 +1,7 @@
 # Arsitektur Sistem
 
 Dokumen ini menjelaskan komponen, alur data, model data on-chain, dan keputusan
-desain pada aplikasi Verifikasi BPOM versi 2.0.0.
+desain pada aplikasi Verifikasi BPOM versi 2.1.0.
 
 ---
 
@@ -50,8 +50,8 @@ mengirim transaksi. Validasi penting tetap dilakukan on-chain.
 ### 2.1 `app.py` — lapisan presentasi
 
 - Menyiapkan `st.set_page_config`, sidebar, pemilihan akun, tema, dan navigasi.
-- Berisi delapan halaman: Dashboard, Daftar Produk, Tambah Produk, Verifikasi BPOM,
-  Distribusi, Detail Produk, Pengaturan Akun, Tentang Proyek.
+- Berisi tujuh halaman: Dashboard, Daftar Produk, Tambah Produk, Verifikasi BPOM,
+  Detail Produk, Pengaturan Akun, Tentang Proyek.
 - Memeriksa role akun aktif sebelum menampilkan form transaksi.
 - Menyimpan hasil transaksi terakhir di `st.session_state["hasil_tx"]`, lalu
   melakukan `st.rerun()` agar data terbaca segar dari chain.
@@ -80,7 +80,6 @@ Transaksi dilindungi `threading.Lock` untuk mengurangi benturan nonce antar sesi
   HTML (`unsafe_allow_html=True`), mencegah XSS dari data on-chain.
 - Peta status:
   - BPOM: `BELUM_DIVERIFIKASI`, `TERVERIFIKASI`, `DITOLAK`.
-  - Distribusi: `BELUM_DIMULAI`, `MENUNGGU_DISTRIBUTOR`, `SELESAI`.
 
 ### 2.4 `contracts/Verifikasi.sol` — sumber kebenaran
 
@@ -109,7 +108,6 @@ struct Produk {
     string tanggalKadaluarsa;   // YYYY-MM-DD
     address alamatProdusen;
     StatusBPOM statusBPOM;
-    StatusDistribusi statusDistribusi;
     bool terdaftar;
 }
 ```
@@ -130,9 +128,9 @@ struct Riwayat {
 | Nama | Tipe | Keterangan |
 |------|------|------------|
 | `admin` | `address immutable` | Deployer; tidak dapat diubah |
+| `versiKontrak` | `string constant` | Versi kontrak (`2.1.0`), dicek aplikasi |
 | `bpom` | `address` | Satu akun BPOM aktif |
 | `produsen` | `mapping(address => bool)` | Daftar produsen aktif |
-| `distributor` | `mapping(address => bool)` | Daftar distributor aktif |
 | `daftarProduk` | `mapping(string => Produk)` | Data per batch (private) |
 | `riwayatProduk` | `mapping(string => Riwayat[])` | Riwayat per batch (private) |
 | `daftarBatchId` | `string[]` | Daftar semua batch (private) |
@@ -149,7 +147,6 @@ struct Riwayat {
 | `ProdukDidaftarkan` | batchId (indexed), nama, produsen (indexed) |
 | `StatusBPOMDiubah` | batchId (indexed), status |
 | `SertifikatDiterbitkan` | batchId (indexed), tokenId (indexed), pemilik (indexed) |
-| `DistribusiDiperbarui` | batchId (indexed), status, aktor (indexed) |
 | `RiwayatDicatat` | batchId (indexed), aktor (indexed), peristiwa, lokasi, timestamp |
 
 Event memungkinkan audit off-chain dan integrasi block explorer tanpa membaca
@@ -159,7 +156,7 @@ seluruh storage.
 
 ## 4. State Machine
 
-Status BPOM dan status distribusi adalah dua dimensi terpisah.
+Alur hanya memiliki satu dimensi status, yaitu status BPOM.
 
 ```mermaid
 stateDiagram-v2
@@ -167,12 +164,6 @@ stateDiagram-v2
         [*] --> BELUM_DIVERIFIKASI: tambahProduk()
         BELUM_DIVERIFIKASI --> TERVERIFIKASI: verifikasiBPOM(true)
         BELUM_DIVERIFIKASI --> DITOLAK: verifikasiBPOM(false)
-    }
-
-    state "Status Distribusi" as DIST {
-        [*] --> BELUM_DIMULAI
-        BELUM_DIMULAI --> MENUNGGU_DISTRIBUTOR: verifikasiBPOM(true)
-        MENUNGGU_DISTRIBUTOR --> SELESAI: terimaDistributor()
     }
 ```
 
@@ -183,7 +174,7 @@ stateDiagram-v2
    - Batch belum pernah terdaftar.
    - Batch 1–50 karakter, nama 1–100 karakter.
    - Tanggal valid dan `kadaluarsa > produksi`.
-   - Status awal: `BELUM_DIVERIFIKASI`, `BELUM_DIMULAI`.
+   - Status awal: `BELUM_DIVERIFIKASI`.
    - Mencatat riwayat “Batch didaftarkan oleh produsen” di lokasi “Pabrik”.
 
 2. `verifikasiBPOM(batchId, diterima, nomorBPOM, lokasi)`
@@ -191,18 +182,13 @@ stateDiagram-v2
    - Batch terdaftar dan belum pernah diputuskan.
    - Lokasi wajib 1–100 karakter.
    - Jika diterima: nomor BPOM wajib 1–50 karakter, status menjadi
-     `TERVERIFIKASI`, distribusi menjadi `MENUNGGU_DISTRIBUTOR`, NFT di-mint ke
-     produsen.
+     `TERVERIFIKASI`, NFT di-mint ke produsen.
    - Jika ditolak: status menjadi `DITOLAK`, tidak ada NFT.
    - Riwayat dicatat sebelum mint.
 
-3. `terimaDistributor(batchId, lokasi)`
-   - Hanya distributor aktif.
-   - Batch terverifikasi dan berstatus `MENUNGGU_DISTRIBUTOR`.
-   - Lokasi wajib 1–100 karakter.
-   - Status distribusi menjadi `SELESAI`, riwayat dicatat.
+3. Keputusan bersifat final; tidak ada pembatalan atau verifikasi ulang.
 
-4. Keputusan bersifat final; tidak ada pembatalan atau verifikasi ulang.
+4. Tidak ada tahap distribusi. Setelah sertifikat NFT diterbitkan, alur selesai.
 
 ---
 
@@ -279,7 +265,7 @@ default**.
 
 - Backend: `PyEVMBackend` + `EthereumTesterProvider`.
 - Chain ID default PyEVM: `131277322940537` (tidak dipakai untuk produksi).
-- 10 akun test tersedia; 4 akun pertama diberi label Admin/BPOM/Produsen/Distributor.
+- 10 akun test tersedia; 3 akun pertama diberi label Admin/BPOM/Produsen.
 - Kontrak di-deploy saat koneksi pertama, lalu `DEMO_SEED` mengisi data contoh.
 - Seed dibuat idempoten dalam satu proses: hanya dijalankan sekali saat koneksi.
 - Data hilang saat proses berhenti.
@@ -339,6 +325,8 @@ diregenerasi.
 | Validasi tanggal on-chain | Jangan percaya klien | Gas sedikit lebih tinggi |
 | String on-chain | Sederhana, mudah dibaca di explorer | Biaya gas lebih tinggi |
 | Satu alamat BPOM | Model sederhana untuk tugas | Tidak ada multi-signature |
+| Tanpa role distributor | Alur proyek berhenti di produsen dan BPOM | Lebih sederhana; tidak ada pelacakan distribusi |
+| Penanda `versiKontrak` | Mencegah aplikasi memakai kontrak lama | Wajib deploy ulang dan perbarui alamat saat kontrak berubah |
 | `nonReentrant` + CEI | Pertahanan berlapis | Sedikit overhead gas |
 | Tidak ada autentikasi app | Fokus pada smart contract | **Tidak aman untuk key produksi** |
 

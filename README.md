@@ -4,8 +4,8 @@ Aplikasi verifikasi dan pelacakan sertifikasi produk BPOM menggunakan smart cont
 ERC-721 di blockchain, dengan antarmuka Streamlit dan adapter Web3.py.
 
 Produk yang lolos verifikasi BPOM menerima **sertifikat NFT** on-chain. Setiap perubahan
-status tercatat permanen dalam riwayat produk, mulai dari pendaftaran oleh produsen,
-keputusan BPOM, hingga penerimaan oleh distributor.
+status tercatat permanen dalam riwayat produk, mulai dari pendaftaran oleh produsen
+hingga keputusan verifikasi BPOM dan penerbitan sertifikat NFT.
 
 > **Status proyek:** prototipe akademik / testnet. Jangan gunakan private key mainnet
 > atau data produksi. Baca [docs/SECURITY.md](docs/SECURITY.md) sebelum deploy publik.
@@ -16,16 +16,17 @@ keputusan BPOM, hingga penerimaan oleh distributor.
 
 - **Sertifikat NFT (ERC-721)** — setiap batch yang disetujui BPOM menerima token unik
   yang dapat diverifikasi siapa pun.
-- **Kontrol akses berbasis role** — Admin, BPOM, Produsen, dan Distributor.
-- **Riwayat on-chain** — pendaftaran, verifikasi/penolakan, dan distribusi tersimpan
-  permanen beserta aktor, lokasi, dan waktu.
+- **Kontrol akses berbasis role** — Admin, BPOM, dan Produsen. Tidak ada role
+  distributor; alur berhenti di verifikasi BPOM dan penerbitan NFT.
+- **Riwayat on-chain** — pendaftaran dan verifikasi/penolakan tersimpan permanen
+  beserta aktor, lokasi, dan waktu.
 - **Validasi on-chain** — format tanggal `YYYY-MM-DD`, urutan tanggal, panjang input,
   dan lokasi wajib diisi divalidasi di smart contract, bukan hanya di UI.
 - **Tiga mode koneksi** — Mode Demo tanpa node, Hardhat lokal, atau RPC publik
   (Sepolia) dengan private key dari Streamlit Secrets.
 - **Siap Streamlit Community Cloud** — ABI + bytecode dibundel di
   `build/SertifikasiProduk.json`, tanpa perlu Node.js di server.
-- **46 pengujian otomatis** — 38 test Hardhat dan 8 test aplikasi Streamlit.
+- **40 pengujian otomatis** — 33 test Hardhat dan 7 test aplikasi Streamlit.
 
 ---
 
@@ -97,7 +98,6 @@ Aplikasi membaca alamat kontrak dari `deployment.json`. Akun Hardhat yang tersed
 | #0 | Admin (deployer) |
 | #1 | BPOM |
 | #2 | Produsen |
-| #3 | Distributor |
 
 Pilih akun aktif melalui dropdown **Akun aktif** di sidebar.
 
@@ -123,9 +123,9 @@ Panduan lengkap, termasuk deploy Sepolia dan troubleshooting build, ada di
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 > **Peringatan keamanan:** aplikasi ini belum memiliki autentikasi pengguna. Jika
-> private key Admin/BPOM dimasukkan ke Secrets pada aplikasi publik, siapa pun yang
-> membuka aplikasi dapat bertindak sebagai role tersebut. Untuk demo publik gunakan
-> Mode Demo atau mode baca-saja. Lihat [docs/SECURITY.md](docs/SECURITY.md).
+> private key Admin/BPOM/Produsen dimasukkan ke Secrets pada aplikasi publik, siapa
+> pun yang membuka aplikasi dapat bertindak sebagai role tersebut. Untuk demo publik
+> gunakan Mode Demo atau mode baca-saja. Lihat [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
@@ -163,8 +163,9 @@ Penjelasan lengkap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 │   ├── seed.js                 # Data contoh untuk jaringan lokal
 │   └── export-artifact.js      # ABI + bytecode → build/SertifikasiProduk.json
 ├── test/
-│   ├── Verifikasi.js           # 38 test Hardhat
-│   └── test_app.py             # 8 test Streamlit (Mode Demo)
+│   └── Verifikasi.js           # 33 test Hardhat
+├── tests/
+│   └── test_app.py             # 7 test Streamlit (Mode Demo)
 ├── build/
 │   └── SertifikasiProduk.json  # Artefak siap pakai (di-commit)
 ├── docs/                       # Dokumentasi lengkap
@@ -179,18 +180,18 @@ Penjelasan lengkap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Pengujian
 
 ```bash
-# Smart contract (38 test)
+# Smart contract (33 test)
 npm test
 
-# Aplikasi Streamlit dalam Mode Demo (8 test)
+# Aplikasi Streamlit dalam Mode Demo (7 test)
 pytest tests -q
 ```
 
 Hasil terakhir:
 
 ```text
-38 passing (Hardhat)
-8 passed (Streamlit)
+33 passing (Hardhat)
+7 passed (Streamlit)
 ```
 
 Analisis keamanan Slither terakhir: **0 high, 0 medium, 0 low**, 1 informational
@@ -209,7 +210,7 @@ Analisis keamanan Slither terakhir: **0 high, 0 medium, 0 low**, 1 informational
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arsitektur, alur data, state machine, keputusan desain |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Panduan pengguna per role dan halaman |
 | [docs/SECURITY.md](docs/SECURITY.md) | Model ancaman, manajemen secret, checklist produksi |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Riwayat perubahan versi 2.0.0 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Riwayat perubahan versi 2.1.0 |
 
 ---
 

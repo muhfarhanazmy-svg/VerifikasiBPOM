@@ -57,7 +57,6 @@ def test_semua_halaman_dapat_dibuka(app: AppTest) -> None:
         "Daftar Produk",
         "Tambah Produk",
         "Verifikasi BPOM",
-        "Distribusi",
         "Detail Produk",
         "Pengaturan Akun",
         "Tentang Proyek",
@@ -66,6 +65,8 @@ def test_semua_halaman_dapat_dibuka(app: AppTest) -> None:
         assert not app.exception, f"Halaman {nama} error: {app.exception}"
         assert nama in teks_markdown(app)
 
+    assert "Distribusi" not in app.sidebar.radio[0].options
+
 
 def test_halaman_berbasis_role_menolak_admin(app: AppTest) -> None:
     # Admin (akun #0) tidak boleh menambah produk / memverifikasi.
@@ -73,9 +74,6 @@ def test_halaman_berbasis_role_menolak_admin(app: AppTest) -> None:
     assert "Akses ditolak" in teks_markdown(app)
 
     pindah_halaman(app, "Verifikasi BPOM")
-    assert "Akses ditolak" in teks_markdown(app)
-
-    pindah_halaman(app, "Distribusi")
     assert "Akses ditolak" in teks_markdown(app)
 
 
@@ -113,29 +111,6 @@ def test_bpom_dapat_memverifikasi(app: AppTest) -> None:
     assert "MD 999999999999" in teks_markdown(app)
 
 
-def test_distributor_dapat_menerima_batch(app: AppTest) -> None:
-    # Verifikasi dulu DEMO-002 sebagai BPOM, lalu serahkan ke distributor.
-    pilih_akun(app, 1)  # BPOM (demo)
-    pindah_halaman(app, "Verifikasi BPOM")
-    app.text_input[0].set_value("MD 777777777777")
-    app.text_input[1].set_value("Jakarta")
-    next(b for b in app.button if b.label == "Setujui").click().run()
-
-    pilih_akun(app, 3)  # Distributor (demo)
-    pindah_halaman(app, "Distribusi")
-
-    app.text_input[0].set_value("Gudang Bandung")
-    app.button[0].click().run()
-
-    assert not app.exception
-    assert "diterima distributor" in teks_markdown(app)
-
-    pindah_halaman(app, "Detail Produk")
-    batch_select = next(s for s in app.selectbox if s.label == "Batch ID")
-    batch_select.set_value("DEMO-002").run()
-    assert "Gudang Bandung" in teks_markdown(app)
-
-
 def test_admin_dapat_melihat_role(app: AppTest) -> None:
     pindah_halaman(app, "Pengaturan Akun")
     konten = teks_markdown(app)
@@ -148,4 +123,5 @@ def test_halaman_tentang_menampilkan_dokumentasi(app: AppTest) -> None:
     pindah_halaman(app, "Tentang Proyek")
     konten = teks_markdown(app)
     assert "Ringkasan audit" in konten
+    assert "Tidak ada role distributor" in konten
     assert "docs/DEPLOYMENT.md" in konten

@@ -15,7 +15,10 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     address public bpom;
 
     mapping(address => bool) public produsen;
-    mapping(address => bool) public distributor;
+
+    // Penanda versi kontrak. Dipakai aplikasi untuk memastikan alamat
+    // CONTRACT_ADDRESS benar-benar menunjuk ke kontrak versi terbaru.
+    string public constant versiKontrak = "2.1.0";
 
     modifier onlyAdmin() {
         require(msg.sender == admin, "Hanya admin");
@@ -32,11 +35,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
         _;
     }
 
-    modifier onlyDistributor() {
-        require(distributor[msg.sender], "Bukan distributor");
-        _;
-    }
-
     // =====================================================
     // 2. STATUS DAN STRUKTUR DATA
     // =====================================================
@@ -47,12 +45,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
         DITOLAK
     }
 
-    enum StatusDistribusi {
-        BELUM_DIMULAI,
-        MENUNGGU_DISTRIBUTOR,
-        SELESAI
-    }
-
     struct Produk {
         string namaProduk;
         string nomorBPOM;
@@ -60,7 +52,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
         string tanggalKadaluarsa;
         address alamatProdusen;
         StatusBPOM statusBPOM;
-        StatusDistribusi statusDistribusi;
         bool terdaftar;
     }
 
@@ -110,12 +101,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
         address indexed pemilik
     );
 
-    event DistribusiDiperbarui(
-        string indexed batchId,
-        StatusDistribusi status,
-        address indexed aktor
-    );
-
     event RiwayatDicatat(
         string indexed batchId,
         address indexed aktor,
@@ -159,19 +144,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
         produsen[akun] = aktif;
 
         emit RoleDiatur("Produsen", akun, aktif);
-    }
-
-    function setDistributor(
-        address akun,
-        bool aktif
-    ) external onlyAdmin nonReentrant {
-
-        require(akun != address(0), "Alamat tidak valid");
-        require(akun != admin, "Admin bukan distributor");
-
-        distributor[akun] = aktif;
-
-        emit RoleDiatur("Distributor", akun, aktif);
     }
 
     // =====================================================
@@ -223,7 +195,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
             tanggalKadaluarsa: tanggalKadaluarsa,
             alamatProdusen: msg.sender,
             statusBPOM: StatusBPOM.BELUM_DIVERIFIKASI,
-            statusDistribusi: StatusDistribusi.BELUM_DIMULAI,
             terdaftar: true
         });
 
@@ -283,9 +254,6 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
 
             p.statusBPOM = StatusBPOM.TERVERIFIKASI;
 
-            p.statusDistribusi =
-                StatusDistribusi.MENUNGGU_DISTRIBUTOR;
-
             _catatRiwayat(
                 batchId,
                 "Batch terverifikasi BPOM",
@@ -338,52 +306,7 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     }
 
     // =====================================================
-    // 9. DISTRIBUTOR MENERIMA PRODUK
-    // =====================================================
-
-    function terimaDistributor(
-        string calldata batchId,
-        string calldata lokasi
-    ) external onlyDistributor nonReentrant {
-
-        Produk storage p = daftarProduk[batchId];
-
-        require(p.terdaftar, "Batch tidak ditemukan");
-
-        require(
-            p.statusBPOM == StatusBPOM.TERVERIFIKASI,
-            "Batch belum terverifikasi"
-        );
-
-        require(
-            p.statusDistribusi ==
-                StatusDistribusi.MENUNGGU_DISTRIBUTOR,
-            "Bukan giliran distributor"
-        );
-
-        require(bytes(lokasi).length > 0, "Lokasi distribusi kosong");
-        require(
-            bytes(lokasi).length <= 100,
-            "Lokasi maksimal 100 karakter"
-        );
-
-        p.statusDistribusi = StatusDistribusi.SELESAI;
-
-        _catatRiwayat(
-            batchId,
-            "Batch diterima distributor",
-            lokasi
-        );
-
-        emit DistribusiDiperbarui(
-            batchId,
-            p.statusDistribusi,
-            msg.sender
-        );
-    }
-
-    // =====================================================
-    // 10. MELIHAT DATA PRODUK
+    // 9. MELIHAT DATA PRODUK
     // =====================================================
 
     function jumlahBatch()
@@ -445,7 +368,7 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     }
 
     // =====================================================
-    // 11. CEK STATUS BPOM
+    // 10. CEK STATUS BPOM
     // =====================================================
 
     function cekStatusBPOM(
@@ -471,36 +394,7 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     }
 
     // =====================================================
-    // 12. CEK STATUS DISTRIBUSI
-    // =====================================================
-
-    function cekStatusDistribusi(
-        string calldata batchId
-    ) external view returns (string memory) {
-
-        require(
-            daftarProduk[batchId].terdaftar,
-            "Batch tidak ditemukan"
-        );
-
-        StatusDistribusi status =
-            daftarProduk[batchId].statusDistribusi;
-
-        if (status == StatusDistribusi.BELUM_DIMULAI) {
-            return "BELUM DIMULAI";
-
-        } else if (
-            status == StatusDistribusi.MENUNGGU_DISTRIBUTOR
-        ) {
-            return "MENUNGGU DISTRIBUTOR";
-
-        } else {
-            return "SELESAI";
-        }
-    }
-
-    // =====================================================
-    // 13. MENCARI BATCH DARI TOKEN ID
+    // 11. MENCARI BATCH DARI TOKEN ID
     // =====================================================
 
     function getBatchByToken(
@@ -516,7 +410,7 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     }
 
     // =====================================================
-    // 14. VALIDASI TANGGAL (FORMAT YYYY-MM-DD)
+    // 12. VALIDASI TANGGAL (FORMAT YYYY-MM-DD)
     // =====================================================
 
     function _parseTanggal(
@@ -587,7 +481,7 @@ contract SertifikasiProduk is ERC721, ReentrancyGuard {
     }
 
     // =====================================================
-    // 15. MENCATAT RIWAYAT PRODUK
+    // 13. MENCATAT RIWAYAT PRODUK
     // =====================================================
 
     function _catatRiwayat(

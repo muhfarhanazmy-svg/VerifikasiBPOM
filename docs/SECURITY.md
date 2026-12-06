@@ -4,10 +4,10 @@ Dokumen ini menjelaskan model ancaman, kontrol keamanan yang diterapkan, risiko
 yang masih diterima, dan checklist sebelum deploy publik.
 
 > **Ringkasan penting:** aplikasi ini adalah prototipe testnet. Aplikasi **belum
-> memiliki login pengguna**. Jika private key Admin/BPOM/Produsen/Distributor
-> dimuat ke aplikasi publik, siapa pun yang membuka aplikasi dapat bertindak
-> sebagai role tersebut. Untuk demo publik, gunakan **Mode Demo** atau **mode
-> baca-saja tanpa private key**.
+> memiliki login pengguna**. Jika private key Admin/BPOM/Produsen dimuat ke
+> aplikasi publik, siapa pun yang membuka aplikasi dapat bertindak sebagai role
+> tersebut. Untuk demo publik, gunakan **Mode Demo** atau **mode baca-saja tanpa
+> private key**.
 
 ---
 
@@ -15,7 +15,8 @@ yang masih diterima, dan checklist sebelum deploy publik.
 
 | Versi | Status |
 |-------|--------|
-| 2.0.x | Didukung (testnet/demo) |
+| 2.1.x | Didukung (testnet/demo) |
+| 2.0.x | Tidak didukung (masih memiliki role distributor) |
 | 1.x | Tidak didukung |
 
 ---
@@ -40,7 +41,7 @@ secepatnya setelah laporan diverifikasi.
 ### 3.1 Aset yang dilindungi
 
 - Integritas keputusan BPOM (tidak dapat dipalsukan).
-- Otoritas role (Admin, BPOM, Produsen, Distributor).
+- Otoritas role (Admin, BPOM, Produsen).
 - Private key akun testnet.
 - Kepercayaan pengguna terhadap data sertifikat.
 
@@ -68,9 +69,8 @@ secepatnya setelah laporan diverifikasi.
 Streamlit Community Cloud tidak menyediakan autentikasi per pengguna. Sidebar
 aplikasi menampilkan **semua akun yang key-nya dimuat**. Artinya:
 
-- Jika `ADMIN_PRIVATE_KEY`, `BPOM_PRIVATE_KEY`, `PRODUSEN_PRIVATE_KEY`, dan
-  `DISTRIBUTOR_PRIVATE_KEY` diisi, setiap pengunjung dapat memilih akun tersebut
-  dan mengirim transaksi.
+- Jika `ADMIN_PRIVATE_KEY`, `BPOM_PRIVATE_KEY`, dan `PRODUSEN_PRIVATE_KEY` diisi,
+  setiap pengunjung dapat memilih akun tersebut dan mengirim transaksi.
 - Ini bukan bug kontrak; ini konsekuensi aplikasi tanpa lapisan login.
 
 ### Mitigasi yang direkomendasikan
@@ -95,10 +95,8 @@ aset berharga.
 |--------|----------|
 | `setBPOM` | `onlyAdmin` |
 | `setProdusen` | `onlyAdmin` |
-| `setDistributor` | `onlyAdmin` |
 | `tambahProduk` | `onlyProdusen` |
 | `verifikasiBPOM` | `onlyBPOM` |
-| `terimaDistributor` | `onlyDistributor` |
 
 Admin bersifat `immutable`: tidak ada fungsi untuk mengganti admin. Ini
 menghilangkan risiko pengambilalihan admin, tetapi juga berarti kehilangan key
@@ -109,7 +107,7 @@ admin = kehilangan kemampuan mengelola role.
 - Semua fungsi yang mengubah state memakai `nonReentrant`.
 - `_mintSertifikat` memakai `_safeMint`, yang dapat memanggil callback pada
   penerima kontrak.
-- State (`statusBPOM`, `statusDistribusi`) diperbarui **sebelum** `_safeMint`.
+- State (`statusBPOM`) diperbarui **sebelum** `_safeMint`.
 - Tidak ada transfer ETH keluar; permukaan reentrancy terbatas pada callback ERC-721.
 
 ### 5.3 Validasi input on-chain
@@ -117,16 +115,15 @@ admin = kehilangan kemampuan mengelola role.
 - Batch ID: 1–50 byte, unik.
 - Nama produk: 1–100 byte.
 - Nomor BPOM: 1–50 byte, wajib saat menyetujui.
-- Lokasi: 1–100 byte, wajib pada verifikasi dan distribusi.
+- Lokasi: 1–100 byte, wajib pada verifikasi.
 - Tanggal: format `YYYY-MM-DD`, tanggal kalender valid, tahun ≥ 1970,
   `kadaluarsa > produksi`.
 - Alamat nol ditolak untuk role.
-- Admin tidak dapat dijadikan BPOM/Produsen/Distributor.
+- Admin tidak dapat dijadikan BPOM/Produsen.
 
 ### 5.4 Integritas status
 
 - Verifikasi hanya dapat dilakukan sekali per batch.
-- Distribusi hanya dapat dilakukan setelah verifikasi dan hanya sekali.
 - Riwayat bersifat append-only; tidak ada fungsi hapus/ubah.
 - Event mencatat aktor dan timestamp blok.
 
@@ -168,8 +165,9 @@ diperlakukan sebagai teks tidak tepercaya.
 ### 6.4 Validasi artefak
 
 `chain.muat_artefak()` memeriksa keberadaan fungsi wajib di ABI. Jika artefak
-lama/tidak cocok, aplikasi menolak berjalan. Ini mencegah transaksi dibangun
-dengan ABI yang salah.
+lama/tidak cocok, aplikasi menolak berjalan. Saat terhubung ke RPC/lokal,
+`chain._buat_kontrak()` juga membaca `versiKontrak` dan menolak kontrak lama,
+sehingga alamat usang tidak dipakai diam-diam setelah deploy ulang.
 
 ### 6.5 Konkurensi transaksi
 
@@ -184,9 +182,9 @@ produksi memerlukan antrean transaksi terpusat.
 | Pemeriksaan | Hasil |
 |-------------|-------|
 | Slither (`--exclude-dependencies`) | 0 high, 0 medium, 0 low, 1 informational |
-| Test Hardhat | 38 lulus |
-| Test Streamlit | 8 lulus |
-| Ukuran deployed bytecode | 15.755 byte (batas 24.576) |
+| Test Hardhat | 33 lulus |
+| Test Streamlit | 7 lulus |
+| Ukuran deployed bytecode | 13.839 byte (batas 24.576) |
 | Reentrancy guard | Ada pada semua fungsi state-changing |
 | Access control | Ada pada semua fungsi sensitif |
 | Input validation | Ada untuk field utama |
@@ -251,8 +249,8 @@ Jangan anggap aplikasi ini siap produksi sampai hal berikut selesai:
 
 Jika private key testnet diduga bocor:
 
-1. Nonaktifkan akun terkait dari kontrak (Admin memanggil `setProdusen`/
-   `setDistributor` dengan `false`, atau `setBPOM` ke alamat baru).
+1. Nonaktifkan akun terkait dari kontrak (Admin memanggil `setProdusen` dengan
+   `false`, atau `setBPOM` ke alamat baru).
 2. Hapus key dari Streamlit Secrets dan redeploy/restart.
 3. Periksa transaksi mencurigakan di block explorer.
 4. Ganti key dan perbarui role.

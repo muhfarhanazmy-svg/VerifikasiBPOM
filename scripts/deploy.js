@@ -20,12 +20,15 @@ async function main() {
 
   const contractAddress = await contract.getAddress();
   const deploymentTx = contract.deploymentTransaction();
+  const contractVersion = await contract.versiKontrak();
 
   console.log("Deployment berhasil!");
   console.log("Alamat kontrak:", contractAddress);
+  console.log("Versi kontrak:", contractVersion);
 
   const deploymentData = {
     contractName: "SertifikasiProduk",
+    contractVersion,
     address: contractAddress,
     network: hre.network.name,
     chainId,
@@ -59,7 +62,7 @@ async function main() {
     console.log("");
     console.log("Langkah berikutnya:");
     console.log("1. Salin alamat kontrak ke Streamlit Secrets (CONTRACT_ADDRESS).");
-    console.log("2. Atur role BPOM/Produsen/Distributor dari halaman Pengaturan.");
+    console.log("2. Atur role BPOM/Produsen dari halaman Pengaturan.");
     console.log("3. Opsional verifikasi kontrak:");
     console.log(
       `   npx hardhat verify --network ${hre.network.name} ${contractAddress}`

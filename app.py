@@ -12,7 +12,7 @@ import chain
 import ui
 from chain import Akun, ChainError, Konteks
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 REPO_URL = "https://github.com/muhfarhanazmy-svg/VerifikasiBPOM"
 ZERO = "0x0000000000000000000000000000000000000000"
 
@@ -108,7 +108,6 @@ def tampil_detail(konteks: Konteks, p: dict[str, Any]) -> None:
             ("Tanggal Produksi", p["produksi"]),
             ("Tanggal Kedaluwarsa", p["kadaluarsa"]),
             ("Status BPOM", ui.badge_status(p["status"])),
-            ("Status Distribusi", ui.badge_distribusi(p["distribusi"])),
         ]
         + nft,
     )
@@ -189,6 +188,7 @@ def halaman_dashboard(konteks: Konteks, akun: Akun | None) -> None:
             "Smart Contract",
             [
                 ("Nama", konteks.kontrak.functions.name().call()),
+                ("Versi", konteks.kontrak.functions.versiKontrak().call()),
                 ("Alamat", ui.mono(konteks.alamat_kontrak)),
                 ("Admin", ui.mono(konteks.kontrak.functions.admin().call())),
                 (
@@ -198,37 +198,15 @@ def halaman_dashboard(konteks: Konteks, akun: Akun | None) -> None:
             ],
         )
 
-    st.markdown("#### Ringkasan Distribusi")
-    kolom = st.columns(3)
-    ui.kartu_angka(
-        kolom[0],
-        "Belum Dimulai",
-        sum(d["distribusi"] == 0 for d in data),
-        "var(--redup)",
-    )
-    ui.kartu_angka(
-        kolom[1],
-        "Menunggu Distributor",
-        sum(d["distribusi"] == 1 for d in data),
-        "var(--warn)",
-    )
-    ui.kartu_angka(
-        kolom[2],
-        "Selesai",
-        sum(d["distribusi"] == 2 for d in data),
-        "var(--ok)",
-    )
-
     if data:
         st.markdown("#### Produk Terbaru")
         ui.tabel(
-            ["Batch ID", "Nama Produk", "Status BPOM", "Distribusi"],
+            ["Batch ID", "Nama Produk", "Status BPOM"],
             [
                 [
                     ui.mono(d["batch"]),
                     d["nama"],
                     ui.badge_status(d["status"]),
-                    ui.badge_distribusi(d["distribusi"]),
                 ]
                 for d in data[-5:][::-1]
             ],
@@ -274,7 +252,6 @@ def halaman_daftar(konteks: Konteks, akun: Akun | None) -> None:
             "Tgl Produksi",
             "Tgl Kedaluwarsa",
             "Status BPOM",
-            "Distribusi",
         ],
         [
             [
@@ -284,7 +261,6 @@ def halaman_daftar(konteks: Konteks, akun: Akun | None) -> None:
                 d["produksi"],
                 d["kadaluarsa"],
                 ui.badge_status(d["status"]),
-                ui.badge_distribusi(d["distribusi"]),
             ]
             for d in hasil
         ],
@@ -420,54 +396,6 @@ def halaman_verifikasi(konteks: Konteks, akun: Akun | None) -> None:
         )
 
 
-def halaman_distribusi(konteks: Konteks, akun: Akun | None) -> None:
-    ui.judul(
-        "Distribusi",
-        "Konfirmasi penerimaan batch oleh distributor",
-    )
-    if not butuh_role(konteks, akun, "Distributor"):
-        return
-
-    data = chain.ambil_semua_produk(konteks.kontrak)
-    menunggu = [
-        d for d in data if d["status"] == 1 and d["distribusi"] == 1
-    ]
-    if not menunggu:
-        ui.notif(
-            "info",
-            "Tidak ada batch terverifikasi yang menunggu distributor.",
-        )
-        return
-
-    pilih = st.selectbox(
-        "Pilih Batch ID",
-        [d["batch"] for d in menunggu],
-        key="distribusi_pilih",
-    )
-    tampil_detail(konteks, next(d for d in menunggu if d["batch"] == pilih))
-
-    st.markdown("#### Konfirmasi Penerimaan")
-    with st.form("form_distribusi"):
-        lokasi = st.text_input(
-            "Lokasi Penerimaan",
-            placeholder="Contoh: Gudang Jakarta",
-            max_chars=100,
-        ).strip()
-        kirim = st.form_submit_button("Terima Batch", type="primary")
-
-    if not kirim:
-        return
-    if not lokasi:
-        ui.notif("err", "Lokasi penerimaan wajib diisi.")
-    else:
-        kirim_transaksi(
-            konteks,
-            konteks.kontrak.functions.terimaDistributor(pilih, lokasi),
-            akun,
-            f"Batch {pilih} diterima distributor di {lokasi}.",
-        )
-
-
 def halaman_detail(konteks: Konteks, akun: Akun | None) -> None:
     ui.judul(
         "Detail Produk",
@@ -497,7 +425,7 @@ def _form_role(
 ) -> None:
     with st.form(f"form_role_{jenis.lower()}"):
         alamat = st.text_input(judul_form, placeholder=placeholder).strip()
-        if jenis in {"Produsen", "Distributor"}:
+        if jenis == "Produsen":
             aksi = st.radio(
                 "Aksi", ["Aktifkan", "Nonaktifkan"], horizontal=True
             )
@@ -529,11 +457,7 @@ def _form_role(
         )
     else:
         aktif = aksi == "Aktifkan"
-        fungsi = (
-            konteks.kontrak.functions.setProdusen(alamat, aktif)
-            if jenis == "Produsen"
-            else konteks.kontrak.functions.setDistributor(alamat, aktif)
-        )
+        fungsi = konteks.kontrak.functions.setProdusen(alamat, aktif)
         kirim_transaksi(
             konteks,
             fungsi,
@@ -558,12 +482,12 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
                 "BPOM Terdaftar",
                 ui.mono(bpom) if bpom != ZERO else "Belum diatur",
             ),
-            ("Distributor", "Diatur per akun (lihat tab Kelola Distributor)"),
+            ("Produsen", "Diatur per akun (lihat tab Kelola Produsen)"),
         ],
     )
 
-    tab_bpom, tab_produsen, tab_distributor, tab_cek = st.tabs(
-        ["Atur BPOM", "Kelola Produsen", "Kelola Distributor", "Cek Role"]
+    tab_bpom, tab_produsen, tab_cek = st.tabs(
+        ["Atur BPOM", "Kelola Produsen", "Cek Role"]
     )
 
     with tab_bpom:
@@ -581,15 +505,6 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
             akun,
             "Produsen",
             "Alamat akun Produsen",
-            "0x...",
-        )
-
-    with tab_distributor:
-        _form_role(
-            konteks,
-            akun,
-            "Distributor",
-            "Alamat akun Distributor",
             "0x...",
         )
 
@@ -654,6 +569,7 @@ def halaman_tentang(konteks: Konteks, akun: Akun | None) -> None:
             "Smart Contract",
             [
                 ("Nama", "SertifikasiProduk"),
+                ("Versi Kontrak", konteks.kontrak.functions.versiKontrak().call()),
                 ("Alamat", ui.mono(konteks.alamat_kontrak)),
                 ("Standar", "ERC-721 (sertifikat)"),
                 ("Jaringan", konteks.jaringan),
@@ -669,11 +585,12 @@ def halaman_tentang(konteks: Konteks, akun: Akun | None) -> None:
   **RPC Publik**.
 - ABI/bytecode sekarang dibundel di `build/SertifikasiProduk.json`, sehingga
   Streamlit Community Cloud tidak perlu menjalankan Node.js.
-- Status distribusi diperbaiki: kontrak memiliki 3 status, bukan 4.
+- Alur dipersingkat: produsen mendaftarkan batch, BPOM memverifikasi, lalu
+  sertifikat NFT diterbitkan. Tidak ada role distributor.
 - Validasi tanggal, panjang input, dan lokasi dipindahkan juga ke on-chain.
-- `assert` tautologis di `terimaDistributor` dihapus.
-- Ditambahkan 38 test Hardhat, halaman Distribusi, riwayat on-chain, dan
-  dokumentasi deployment.
+- Kontrak memiliki penanda `versiKontrak`; aplikasi menolak alamat kontrak
+  lama agar deployment usang tidak dipakai diam-diam.
+- Ditambahkan test Hardhat, test aplikasi Streamlit, dan dokumentasi deployment.
         """
     )
 
@@ -711,7 +628,6 @@ HALAMAN = {
     "Daftar Produk": halaman_daftar,
     "Tambah Produk": halaman_tambah,
     "Verifikasi BPOM": halaman_verifikasi,
-    "Distribusi": halaman_distribusi,
     "Detail Produk": halaman_detail,
     "Pengaturan Akun": halaman_pengaturan,
     "Tentang Proyek": halaman_tentang,

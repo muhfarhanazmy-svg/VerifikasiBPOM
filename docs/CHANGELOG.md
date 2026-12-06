@@ -6,6 +6,49 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.1.0] — 2026-12-06
+
+Rilis ini menghapus alur distributor sehingga sistem hanya mencakup Admin, BPOM,
+dan Produsen.
+
+### Added
+
+- **`versiKontrak`** pada smart contract (`"2.1.0"`) dan pemeriksaan versi di
+  `chain.py`. Aplikasi kini menolak `CONTRACT_ADDRESS` yang masih menunjuk
+  kontrak lama.
+- **Panduan deploy ulang** di `docs/DEPLOYMENT.md` bagian 6, termasuk update
+  Streamlit Secrets dan catatan migrasi data.
+
+### Changed
+
+- Alur berakhir di verifikasi BPOM dan penerbitan NFT; tidak ada status
+  distribusi.
+- Dashboard dan Daftar Produk tidak lagi menampilkan kolom/ringkasan distribusi.
+- Halaman Pengaturan Akun hanya mengelola BPOM dan Produsen.
+- Mode Demo memakai tiga akun contoh: Admin, BPOM, Produsen.
+- Versi aplikasi dan paket menjadi `2.1.0`.
+- Test menjadi **33 Hardhat** dan **7 Streamlit**.
+
+### Removed
+
+- Mapping `distributor`, modifier `onlyDistributor`, dan fungsi
+  `setDistributor`.
+- Enum `StatusDistribusi`, field `statusDistribusi`, fungsi
+  `terimaDistributor` dan `cekStatusDistribusi`.
+- Event `DistribusiDiperbarui`.
+- Halaman **Distribusi**, tab **Kelola Distributor**, dan badge status
+  distribusi.
+- `DISTRIBUTOR_PRIVATE_KEY` dari contoh Secrets.
+- Test dan dokumentasi yang khusus membahas distributor.
+
+### Security
+
+- Aplikasi menolak kontrak versi lama agar deployment usang tidak dipakai
+  diam-diam setelah redeploy.
+- Kontrak baru tetap harus di-deploy karena kontrak lama tidak upgradeable.
+
+---
+
 ## [2.0.0] — 2026-12-01
 
 Rilis ini berfokus pada perbaikan hasil audit, keamanan kontrak, dan kesiapan
@@ -104,6 +147,17 @@ Versi awal proyek:
 - Aplikasi Streamlit yang hanya berjalan di Hardhat lokal.
 - Deployment manual dan data contoh.
 - Belum ada test otomatis, dokumentasi deployment, atau dukungan cloud.
+
+---
+
+## Catatan Rilis 2.1.0
+
+- Kontrak pada alamat lama (2.0.0) masih memiliki role distributor dan tidak
+  dapat di-upgrade. Deploy alamat baru dan perbarui `CONTRACT_ADDRESS`.
+- Data produk di kontrak lama tidak berpindah otomatis; daftarkan ulang lalu
+  verifikasi ulang bila diperlukan.
+- Aplikasi akan menampilkan error `Versi kontrak tidak cocok` jika Secrets masih
+  menunjuk alamat lama.
 
 ---
 

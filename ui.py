@@ -12,12 +12,6 @@ STATUS_BPOM = [
     ("Ditolak", "err"),
 ]
 
-STATUS_DISTRIBUSI = [
-    "Belum Dimulai",
-    "Menunggu Distributor",
-    "Selesai",
-]
-
 CSS = """
 .stApp{background:var(--bg);color:var(--teks)}
 .block-container{padding-top:2.2rem;max-width:1200px}
@@ -189,12 +183,6 @@ def badge_status(kode: int) -> Html:
     if 0 <= kode < len(STATUS_BPOM):
         teks, jenis = STATUS_BPOM[kode]
         return badge(teks, jenis)
-    return badge(f"Tidak dikenal ({kode})", "muted")
-
-
-def badge_distribusi(kode: int) -> Html:
-    if 0 <= kode < len(STATUS_DISTRIBUSI):
-        return badge(STATUS_DISTRIBUSI[kode], "info" if kode else "muted")
     return badge(f"Tidak dikenal ({kode})", "muted")
 
 

@@ -10,8 +10,7 @@ const NOMOR_BPOM = "MD 123456789012";
 const LOKASI = "Jakarta";
 
 async function deployFixture() {
-  const [admin, bpom, produsen, distributor, lain] =
-    await ethers.getSigners();
+  const [admin, bpom, produsen, lain] = await ethers.getSigners();
 
   const Factory = await ethers.getContractFactory("SertifikasiProduk");
   const kontrak = await Factory.deploy();
@@ -19,9 +18,8 @@ async function deployFixture() {
 
   await kontrak.connect(admin).setBPOM(bpom.address);
   await kontrak.connect(admin).setProdusen(produsen.address, true);
-  await kontrak.connect(admin).setDistributor(distributor.address, true);
 
-  return { kontrak, admin, bpom, produsen, distributor, lain };
+  return { kontrak, admin, bpom, produsen, lain };
 }
 
 async function produkTerdaftarFixture() {
@@ -51,6 +49,22 @@ describe("SertifikasiProduk", function () {
       const { kontrak } = await loadFixture(deployFixture);
       expect(await kontrak.name()).to.equal("Sertifikat Produk");
       expect(await kontrak.symbol()).to.equal("BPOM");
+    });
+
+    it("menuliskan versi kontrak terbaru", async function () {
+      const { kontrak } = await loadFixture(deployFixture);
+      expect(await kontrak.versiKontrak()).to.equal("2.1.0");
+    });
+
+    it("tidak mengekspos fungsi distributor", async function () {
+      const { kontrak } = await loadFixture(deployFixture);
+      const fungsi = kontrak.interface.fragments
+        .filter((fragment) => fragment.type === "function")
+        .map((fragment) => fragment.name);
+
+      expect(fungsi).to.not.include("distributor");
+      expect(fungsi).to.not.include("setDistributor");
+      expect(fungsi).to.not.include("terimaDistributor");
     });
 
     it("mulai tanpa produk", async function () {
@@ -83,9 +97,6 @@ describe("SertifikasiProduk", function () {
       await expect(
         kontrak.connect(lain).setProdusen(lain.address, true)
       ).to.be.revertedWith("Hanya admin");
-      await expect(
-        kontrak.connect(lain).setDistributor(lain.address, true)
-      ).to.be.revertedWith("Hanya admin");
     });
 
     it("mengaktifkan dan menonaktifkan produsen", async function () {
@@ -99,20 +110,6 @@ describe("SertifikasiProduk", function () {
         .withArgs("Produsen", produsen.address, false);
 
       expect(await kontrak.produsen(produsen.address)).to.equal(false);
-    });
-
-    it("mengaktifkan dan menonaktifkan distributor", async function () {
-      const { kontrak, admin, distributor } =
-        await loadFixture(deployFixture);
-      expect(await kontrak.distributor(distributor.address)).to.equal(true);
-
-      await expect(
-        kontrak.connect(admin).setDistributor(distributor.address, false)
-      )
-        .to.emit(kontrak, "RoleDiatur")
-        .withArgs("Distributor", distributor.address, false);
-
-      expect(await kontrak.distributor(distributor.address)).to.equal(false);
     });
 
     it("mengganti BPOM dan menolak BPOM lama", async function () {
@@ -149,7 +146,6 @@ describe("SertifikasiProduk", function () {
       expect(produk.nomorBPOM).to.equal("");
       expect(produk.alamatProdusen).to.equal(produsen.address);
       expect(produk.statusBPOM).to.equal(0);
-      expect(produk.statusDistribusi).to.equal(0);
       expect(produk.terdaftar).to.equal(true);
     });
 
@@ -294,16 +290,12 @@ describe("SertifikasiProduk", function () {
       const produk = await kontrak.lihatProduk(BATCH);
       expect(produk.statusBPOM).to.equal(1);
       expect(produk.nomorBPOM).to.equal(NOMOR_BPOM);
-      expect(produk.statusDistribusi).to.equal(1);
 
       expect(await kontrak.tokenBatch(BATCH)).to.equal(1);
       expect(await kontrak.getBatchByToken(1)).to.equal(BATCH);
       expect(await kontrak.ownerOf(1)).to.equal(produsen.address);
       expect(await kontrak.balanceOf(produsen.address)).to.equal(1);
       expect(await kontrak.cekStatusBPOM(BATCH)).to.equal("TERVERIFIKASI");
-      expect(await kontrak.cekStatusDistribusi(BATCH)).to.equal(
-        "MENUNGGU DISTRIBUTOR"
-      );
     });
 
     it("BPOM dapat menolak produk", async function () {
@@ -317,7 +309,6 @@ describe("SertifikasiProduk", function () {
 
       const produk = await kontrak.lihatProduk(BATCH);
       expect(produk.statusBPOM).to.equal(2);
-      expect(produk.statusDistribusi).to.equal(0);
       expect(await kontrak.tokenBatch(BATCH)).to.equal(0);
       expect(await kontrak.cekStatusBPOM(BATCH)).to.equal("DITOLAK");
     });
@@ -373,81 +364,6 @@ describe("SertifikasiProduk", function () {
       expect(riwayat.aktor).to.equal(bpom.address);
       expect(riwayat.peristiwa).to.equal("Batch terverifikasi BPOM");
       expect(riwayat.lokasi).to.equal(LOKASI);
-    });
-  });
-
-  describe("Distribusi", function () {
-    it("distributor dapat menerima batch terverifikasi", async function () {
-      const { kontrak, distributor } =
-        await loadFixture(produkTerverifikasiFixture);
-
-      await expect(
-        kontrak
-          .connect(distributor)
-          .terimaDistributor(BATCH, "Gudang Jakarta")
-      )
-        .to.emit(kontrak, "DistribusiDiperbarui")
-        .withArgs(BATCH, 2, distributor.address);
-
-      const produk = await kontrak.lihatProduk(BATCH);
-      expect(produk.statusDistribusi).to.equal(2);
-      expect(await kontrak.cekStatusDistribusi(BATCH)).to.equal("SELESAI");
-    });
-
-    it("hanya distributor yang dapat menerima", async function () {
-      const { kontrak, produsen } =
-        await loadFixture(produkTerverifikasiFixture);
-      await expect(
-        kontrak
-          .connect(produsen)
-          .terimaDistributor(BATCH, "Gudang Jakarta")
-      ).to.be.revertedWith("Bukan distributor");
-    });
-
-    it("menolak batch yang belum terverifikasi", async function () {
-      const { kontrak, distributor } =
-        await loadFixture(produkTerdaftarFixture);
-      await expect(
-        kontrak
-          .connect(distributor)
-          .terimaDistributor(BATCH, "Gudang Jakarta")
-      ).to.be.revertedWith("Batch belum terverifikasi");
-    });
-
-    it("menolak batch yang sudah diterima", async function () {
-      const { kontrak, distributor } =
-        await loadFixture(produkTerverifikasiFixture);
-      await kontrak
-        .connect(distributor)
-        .terimaDistributor(BATCH, "Gudang Jakarta");
-
-      await expect(
-        kontrak
-          .connect(distributor)
-          .terimaDistributor(BATCH, "Gudang Bandung")
-      ).to.be.revertedWith("Bukan giliran distributor");
-    });
-
-    it("menolak lokasi kosong", async function () {
-      const { kontrak, distributor } =
-        await loadFixture(produkTerverifikasiFixture);
-      await expect(
-        kontrak.connect(distributor).terimaDistributor(BATCH, "")
-      ).to.be.revertedWith("Lokasi distribusi kosong");
-    });
-
-    it("mencatat riwayat distribusi", async function () {
-      const { kontrak, distributor } =
-        await loadFixture(produkTerverifikasiFixture);
-      await kontrak
-        .connect(distributor)
-        .terimaDistributor(BATCH, "Gudang Jakarta");
-
-      expect(await kontrak.lihatJumlahRiwayat(BATCH)).to.equal(3);
-      const riwayat = await kontrak.lihatRiwayat(BATCH, 2);
-      expect(riwayat.aktor).to.equal(distributor.address);
-      expect(riwayat.peristiwa).to.equal("Batch diterima distributor");
-      expect(riwayat.lokasi).to.equal("Gudang Jakarta");
     });
   });
 

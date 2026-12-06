@@ -1,7 +1,8 @@
 # Laporan Audit Proyek Verifikasi BPOM
 
 - **Tanggal audit:** 1 Desember 2026
-- **Versi yang diaudit:** 2.0.0
+- **Pembaruan terakhir:** 6 Desember 2026 (versi 2.1.0)
+- **Versi yang diaudit:** 2.1.0
 - **Ruang lingkup:** smart contract `contracts/Verifikasi.sol`, aplikasi Streamlit
   (`app.py`, `chain.py`, `ui.py`), skrip deployment, konfigurasi, dependensi, dan
   kesiapan deploy ke Streamlit Community Cloud.
@@ -25,10 +26,21 @@ Perbaikan utama pada versi 2.0.0:
    Streamlit Community Cloud tidak membutuhkan Node.js.
 3. Validasi tanggal, panjang input, dan lokasi dipindahkan ke on-chain.
 4. `assert` tautologis dihapus; `admin` dijadikan `immutable`.
-5. Status distribusi UI disesuaikan dengan enum kontrak (3 status).
-6. UI distributor dan riwayat on-chain ditambahkan.
-7. 38 test Hardhat dan 8 test Streamlit ditambahkan dan lulus.
-8. Analisis Slither akhir: **0 high, 0 medium, 0 low, 1 informational**.
+5. UI distributor dan riwayat on-chain ditambahkan.
+6. 38 test Hardhat dan 8 test Streamlit ditambahkan dan lulus.
+7. Analisis Slither akhir: **0 high, 0 medium, 0 low, 1 informational**.
+
+### Pembaruan 2.1.0
+
+- Role dan seluruh alur distributor **dihapus**: `distributor`,
+  `setDistributor`, `terimaDistributor`, `StatusDistribusi`, `statusDistribusi`,
+  event `DistribusiDiperbarui`, serta halaman **Distribusi**.
+- Alur berakhir di verifikasi BPOM dan penerbitan NFT.
+- Ditambahkan `versiKontrak` dan pemeriksaan versi di `chain.py` untuk mencegah
+  aplikasi memakai kontrak lama setelah deploy ulang.
+- Test menjadi 33 Hardhat + 7 Streamlit.
+- Temuan audit nomor 5, 6, 8, dan 11 di bawah ini bersifat historis karena
+  komponen distributor sudah dihapus.
 
 ---
 
@@ -42,7 +54,7 @@ Perbaikan utama pada versi 2.0.0:
 | 4 | Path ABI salah (`SertifikasiProduk.sol`, bukan `Verifikasi.sol`) dan `artifacts/` di-gitignore | Tinggi | ✅ Selesai | `npm run build` mengekspor ke `build/SertifikasiProduk.json` yang di-commit |
 | 5 | UI memakai 4 label status distribusi, kontrak hanya punya 3 enum | Sedang | ✅ Selesai | `ui.STATUS_DISTRIBUSI` disamakan dengan enum kontrak |
 | 6 | `assert` tautologis di `terimaDistributor` | Rendah | ✅ Selesai | Dihapus; diganti validasi lokasi dan urutan status |
-| 7 | `npm test` masih memakai test boilerplate `Lock` | Sedang | ✅ Selesai | `test/Verifikasi.js` dengan 38 test |
+| 7 | `npm test` masih memakai test boilerplate `Lock` | Sedang | ✅ Selesai | `test/Verifikasi.js` dengan 33 test |
 | 8 | Role distributor ada di kontrak, tetapi tidak ada UI | Sedang | ✅ Selesai | Halaman **Distribusi** + pengelolaan role distributor |
 | 9 | Validasi tanggal hanya di UI (format bebas, urutan tidak dicek on-chain) | Sedang | ✅ Selesai | Parser `YYYY-MM-DD` + validasi hari/bulan/kabisat + `kadaluarsa > produksi` |
 | 10 | Panjang input tidak dibatasi on-chain | Rendah | ✅ Selesai | Batas 50/100/50/100 karakter untuk batch, nama, nomor BPOM, lokasi |
@@ -87,11 +99,10 @@ Batas ini mencegah penyalahgunaan storage/gas dan menjaga kualitas data.
 - `onlyAdmin` pada pengaturan role.
 - `onlyProdusen` pada pendaftaran produk.
 - `onlyBPOM` pada keputusan verifikasi.
-- `onlyDistributor` pada penerimaan batch.
 - `nonReentrant` pada semua fungsi yang mengubah state dan/atau memanggil
   `_safeMint`.
-- Efek state (`statusBPOM`, `statusDistribusi`) diperbarui sebelum interaksi
-  eksternal (`_safeMint`), mengikuti pola checks-effects-interactions.
+- Efek state (`statusBPOM`) diperbarui sebelum interaksi eksternal (`_safeMint`),
+  mengikuti pola checks-effects-interactions.
 
 ### 3.4 `safeMint` dipertahankan
 
@@ -104,10 +115,10 @@ perubahan desain terpisah dan belum diterapkan.
 
 | Metrik | Nilai |
 |--------|-------|
-| Creation bytecode | 16.349 byte |
-| Deployed bytecode | 15.755 byte |
+| Creation bytecode | 14.419 byte |
+| Deployed bytecode | 13.839 byte |
 | Batas EIP-170 | 24.576 byte |
-| Sisa ruang | ±8.821 byte |
+| Sisa ruang | ±10.737 byte |
 
 Kontrak masih berada di bawah batas ukuran dan dapat dikompilasi dengan optimizer
 200 runs.
@@ -141,7 +152,7 @@ memiliki fungsi-fungsi wajib, sehingga ABI lama tidak akan dipakai secara diam-d
 
 ### 4.4 Halaman aplikasi
 
-Dashboard, Daftar Produk, Tambah Produk, Verifikasi BPOM, Distribusi, Detail Produk,
+Dashboard, Daftar Produk, Tambah Produk, Verifikasi BPOM, Detail Produk,
 Pengaturan Akun, dan Tentang Proyek. Setiap halaman memeriksa role akun aktif dan
 menampilkan pesan akses ditolak jika tidak berwenang.
 
@@ -153,22 +164,21 @@ menampilkan pesan akses ditolak jika tidak berwenang.
 
 ```text
 npx hardhat test
-38 passing
+33 passing
 ```
 
 Mencakup deployment, manajemen role, pendaftaran produk, validasi tanggal/panjang
-input, verifikasi/penolakan, mint NFT, distribusi, riwayat, dan fungsi baca.
+input, verifikasi/penolakan, mint NFT, riwayat, dan fungsi baca.
 
 ### 5.2 Test aplikasi
 
 ```text
 pytest tests -q
-8 passed
+7 passed
 ```
 
 Mencakup dashboard Mode Demo, seluruh navigasi halaman, kontrol akses, penambahan
-produk, verifikasi BPOM, penerimaan distributor, pengaturan role, dan halaman
-dokumentasi.
+produk, verifikasi BPOM, pengaturan role, dan halaman dokumentasi.
 
 ### 5.3 Analisis statis Slither
 
@@ -199,7 +209,7 @@ OpenZeppelin, bukan pada kontrak proyek. Bukti lengkap:
 ### 5.4 Uji end-to-end Mode Demo
 
 Deploy otomatis + seed + transaksi berhasil dijalankan di PyEVM: pendaftaran produk,
-verifikasi BPOM, mint NFT, penerimaan distributor, dan pembacaan riwayat.
+verifikasi BPOM, mint NFT, dan pembacaan riwayat.
 
 ---
 
@@ -235,10 +245,10 @@ verifikasi BPOM, mint NFT, penerimaan distributor, dan pembacaan riwayat.
 
 ## 8. Kesimpulan
 
-Versi 2.0.0 memperbaiki temuan kritis yang menghalangi deploy (hardcoded RPC,
-dependensi tidak terdokumentasi, ABI tidak tersedia) dan memperkuat validasi
-on-chain. Hasil pengujian dan Slither menunjukkan tidak ada temuan high/medium/low
-pada kontrak proyek.
+Versi 2.1.0 memperbaiki temuan kritis yang menghalangi deploy (hardcoded RPC,
+dependensi tidak terdokumentasi, ABI tidak tersedia), memperkuat validasi
+on-chain, dan menyederhanakan alur dengan menghapus distributor. Hasil pengujian
+dan Slither menunjukkan tidak ada temuan high/medium/low pada kontrak proyek.
 
 Proyek **layak dideploy sebagai demo/testnet**, dengan syarat Mode Demo atau
 mode baca-saja digunakan untuk akses publik. Untuk penggunaan produksi, temuan pada
