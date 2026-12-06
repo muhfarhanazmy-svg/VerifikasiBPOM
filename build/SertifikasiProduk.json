@@ -2,7 +2,7 @@
   "contractName": "SertifikasiProduk",
   "sourceName": "contracts/Verifikasi.sol",
   "compiler": "0.8.28+commit.7893614a",
-  "generatedAt": "2026-12-06T10:18:30.610Z",
+  "generatedAt": "2026-12-06T10:36:33.302Z",
   "abi": [
     {
       "inputs": [],
