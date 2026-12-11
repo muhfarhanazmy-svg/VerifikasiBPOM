@@ -358,14 +358,10 @@ def _normalisasi_key(private_key: str) -> str:
 
 def _akun_rpc(w3: Web3) -> list[Akun]:
     sumber = [
-        ("ADMIN_PRIVATE_KEY", "Admin"),
-        ("BPOM_PRIVATE_KEY", "BPOM"),
-        ("PRODUSEN_PRIVATE_KEY", "Produsen"),
+        ("USER_1_PRIVATE_KEY", "User 1"),
+        ("USER_2_PRIVATE_KEY", "User 2"),
+        ("USER_3_PRIVATE_KEY", "User 3"),
     ]
-
-    # Kompatibilitas dengan konfigurasi Hardhat sebelumnya.
-    if not _rahasia("ADMIN_PRIVATE_KEY"):
-        sumber.insert(0, ("SEPOLIA_PRIVATE_KEY", "Admin"))
 
     akun: list[Akun] = []
     terlihat: set[str] = set()
