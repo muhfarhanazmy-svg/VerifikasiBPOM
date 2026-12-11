@@ -17,6 +17,85 @@ REPO_URL = "https://github.com/muhfarhanazmy-svg/VerifikasiBPOM"
 ZERO = "0x0000000000000000000000000000000000000000"
 
 
+# Cache untuk pembacaan data tampilan agar perpindahan halaman tidak
+# mengulang permintaan RPC yang sama. Smart contract tetap memvalidasi setiap
+# transaksi; cache ini hanya membantu menentukan menu/tampilan yang terlihat.
+@st.cache_data(ttl=15, show_spinner=False)
+def _role_tampilan(_kontrak: Any, alamat_kontrak: str, jaringan: str, alamat: str) -> list[str]:
+    metadata = _metadata_kontrak(_kontrak, alamat_kontrak, jaringan)
+    roles: list[str] = []
+    if _sama_alamat(alamat, metadata["admin"]):
+        roles.append("Admin")
+    if _sama_alamat(alamat, metadata["bpom"]):
+        roles.append("BPOM")
+    if _produsen_aktif(_kontrak, alamat_kontrak, jaringan, alamat):
+        roles.append("Produsen")
+    return roles
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _saldo_eth(_w3: Any, jaringan: str, alamat: str) -> float:
+    checksum = Web3.to_checksum_address(alamat)
+    return float(_w3.from_wei(_w3.eth.get_balance(checksum), "ether"))
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _produk_tampilan(_kontrak: Any, alamat_kontrak: str, jaringan: str) -> list[dict[str, Any]]:
+    return chain.ambil_semua_produk(_kontrak)
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def _metadata_kontrak(_kontrak: Any, alamat_kontrak: str, jaringan: str) -> dict[str, str]:
+    """Cache pembacaan metadata kontrak yang dipakai beberapa halaman."""
+    return {
+        "nama": str(_kontrak.functions.name().call()),
+        "versi": str(_kontrak.functions.versiKontrak().call()),
+        "admin": str(_kontrak.functions.admin().call()),
+        "bpom": str(_kontrak.functions.bpom().call()),
+    }
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def _produsen_aktif(_kontrak: Any, alamat_kontrak: str, jaringan: str, alamat: str) -> bool:
+    return bool(_kontrak.functions.produsen(alamat).call())
+
+
+@st.cache_data(ttl=10, show_spinner=False)
+def _blok_terakhir(_w3: Any, jaringan: str) -> int:
+    return int(_w3.eth.block_number)
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _batch_ids(_kontrak: Any, alamat_kontrak: str, jaringan: str) -> list[str]:
+    return list(_kontrak.functions.semuaBatchId().call())
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _detail_nft(_kontrak: Any, alamat_kontrak: str, jaringan: str, batch: str) -> tuple[int, str | None]:
+    token_id = int(_kontrak.functions.tokenBatch(batch).call())
+    if token_id <= 0:
+        return 0, None
+    pemilik = str(_kontrak.functions.ownerOf(token_id).call())
+    return token_id, pemilik
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _riwayat_tampilan(_kontrak: Any, alamat_kontrak: str, jaringan: str, batch: str) -> list[dict[str, Any]]:
+    return chain.ambil_riwayat(_kontrak, batch)
+
+
+def _bersihkan_cache_tampilan() -> None:
+    _role_tampilan.clear()
+    _saldo_eth.clear()
+    _produk_tampilan.clear()
+    _metadata_kontrak.clear()
+    _produsen_aktif.clear()
+    _blok_terakhir.clear()
+    _batch_ids.clear()
+    _detail_nft.clear()
+    _riwayat_tampilan.clear()
+
+
 # =====================================================================
 # BANTUAN
 # =====================================================================
@@ -66,6 +145,7 @@ def kirim_transaksi(
         "blok": receipt.blockNumber,
         "gas": receipt.gasUsed,
     }
+    _bersihkan_cache_tampilan()
     st.rerun()
 
 
@@ -77,7 +157,12 @@ def butuh_role(konteks: Konteks, akun: Akun | None, role: str) -> bool:
             "jalankan node Hardhat lokal.",
         )
         return False
-    if not chain.punya_role(konteks.kontrak, akun.alamat, role):
+    # Cache ini hanya mengatur tampilan UI. Smart contract tetap menjadi
+    # otoritas terakhir dan akan menolak transaksi yang tidak berwenang.
+    roles = _role_tampilan(
+        konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan, akun.alamat
+    )
+    if role not in roles:
         ui.akses_ditolak(role)
         return False
     return True
@@ -87,13 +172,15 @@ def tampil_detail(konteks: Konteks, p: dict[str, Any]) -> None:
     """Kartu detail produk + riwayat on-chain."""
 
     kontrak = konteks.kontrak
-    token_id = int(kontrak.functions.tokenBatch(p["batch"]).call())
+    token_id, pemilik_nft = _detail_nft(
+        kontrak, konteks.alamat_kontrak, konteks.jaringan, p["batch"]
+    )
 
     if token_id > 0:
         nft = [
             ("Sertifikat NFT", ui.badge("Diterbitkan", "ok")),
             ("Token ID", f"#{token_id}"),
-            ("Pemilik NFT", ui.mono(kontrak.functions.ownerOf(token_id).call())),
+            ("Pemilik NFT", ui.mono(pemilik_nft or "-")),
         ]
     else:
         nft = [("Sertifikat NFT", ui.badge("Belum diterbitkan", "muted"))]
@@ -112,7 +199,9 @@ def tampil_detail(konteks: Konteks, p: dict[str, Any]) -> None:
         + nft,
     )
 
-    riwayat = chain.ambil_riwayat(kontrak, p["batch"])
+    riwayat = _riwayat_tampilan(
+        kontrak, konteks.alamat_kontrak, konteks.jaringan, p["batch"]
+    )
     if not riwayat:
         ui.notif("info", "Belum ada riwayat untuk batch ini.")
         return
@@ -149,7 +238,7 @@ def halaman_dashboard(konteks: Konteks, akun: Akun | None) -> None:
             konteks.peringatan,
         )
 
-    data = chain.ambil_semua_produk(konteks.kontrak)
+    data = _produk_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan)
     kolom = st.columns(4)
     ui.kartu_angka(kolom[0], "Total Produk", len(data))
     ui.kartu_angka(
@@ -179,18 +268,21 @@ def halaman_dashboard(konteks: Konteks, akun: Akun | None) -> None:
                 ("Status", ui.badge("Terhubung", "ok")),
                 ("Mode", ui.badge(konteks.label_mode, "info")),
                 ("Jaringan", konteks.jaringan),
-                ("Blok Terakhir", konteks.w3.eth.block_number),
+                ("Blok Terakhir", _blok_terakhir(konteks.w3, konteks.jaringan)),
             ],
         )
     with kanan:
-        bpom = konteks.kontrak.functions.bpom().call()
+        metadata = _metadata_kontrak(
+            konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan
+        )
+        bpom = metadata["bpom"]
         ui.kartu(
             "Smart Contract",
             [
-                ("Nama", konteks.kontrak.functions.name().call()),
-                ("Versi", konteks.kontrak.functions.versiKontrak().call()),
+                ("Nama", metadata["nama"]),
+                ("Versi", metadata["versi"]),
                 ("Alamat", ui.mono(konteks.alamat_kontrak)),
-                ("Admin", ui.mono(konteks.kontrak.functions.admin().call())),
+                ("Admin", ui.mono(metadata["admin"])),
                 (
                     "BPOM",
                     ui.mono(bpom) if bpom != ZERO else "Belum diatur",
@@ -216,7 +308,7 @@ def halaman_dashboard(konteks: Konteks, akun: Akun | None) -> None:
 def halaman_daftar(konteks: Konteks, akun: Akun | None) -> None:
     ui.judul("Daftar Produk", "Produk yang tercatat di blockchain")
 
-    data = chain.ambil_semua_produk(konteks.kontrak)
+    data = _produk_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan)
     if not data:
         ui.notif("info", "Belum ada produk terdaftar.")
         return
@@ -314,7 +406,9 @@ def halaman_tambah(konteks: Konteks, akun: Akun | None) -> None:
         )
     elif kadaluarsa <= produksi:
         ui.notif("err", "Tanggal kedaluwarsa harus setelah tanggal produksi.")
-    elif batch_bersih in konteks.kontrak.functions.semuaBatchId().call():
+    elif batch_bersih in _batch_ids(
+        konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan
+    ):
         ui.notif("err", f"Batch ID '{batch_bersih}' sudah terdaftar.")
     else:
         kirim_transaksi(
@@ -338,7 +432,7 @@ def halaman_verifikasi(konteks: Konteks, akun: Akun | None) -> None:
     if not butuh_role(konteks, akun, "BPOM"):
         return
 
-    data = chain.ambil_semua_produk(konteks.kontrak)
+    data = _produk_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan)
     menunggu = [d for d in data if d["status"] == 0]
     if not menunggu:
         ui.notif("info", "Tidak ada produk yang menunggu verifikasi.")
@@ -401,7 +495,7 @@ def halaman_detail(konteks: Konteks, akun: Akun | None) -> None:
         "Detail Produk",
         "Informasi lengkap produk berdasarkan Batch ID",
     )
-    data = chain.ambil_semua_produk(konteks.kontrak)
+    data = _produk_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan)
     if not data:
         ui.notif("info", "Belum ada produk terdaftar.")
         return
@@ -412,6 +506,7 @@ def halaman_detail(konteks: Konteks, akun: Akun | None) -> None:
         key="detail_pilih",
     )
     if st.button("Muat Ulang Data", key="detail_muat_ulang"):
+        _bersihkan_cache_tampilan()
         st.rerun()
     tampil_detail(konteks, next(d for d in data if d["batch"] == pilih))
 
@@ -440,7 +535,10 @@ def _form_role(
         return
 
     alamat = Web3.to_checksum_address(alamat)
-    admin = konteks.kontrak.functions.admin().call()
+    metadata = _metadata_kontrak(
+        konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan
+    )
+    admin = metadata["admin"]
     if _sama_alamat(alamat, admin):
         ui.notif("err", f"Akun Admin tidak boleh dijadikan {jenis}.")
         return
@@ -472,8 +570,11 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
     if not butuh_role(konteks, akun, "Admin"):
         return
 
-    admin = konteks.kontrak.functions.admin().call()
-    bpom = konteks.kontrak.functions.bpom().call()
+    metadata = _metadata_kontrak(
+        konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan
+    )
+    admin = metadata["admin"]
+    bpom = metadata["bpom"]
     ui.kartu(
         "Role Saat Ini",
         [
@@ -509,25 +610,27 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
         )
 
     with tab_cek:
-        cek = st.text_input(
-            "Alamat yang ingin dicek",
-            placeholder="0x...",
-            key="cek_alamat",
-        ).strip()
-        if cek:
+        with st.form("form_cek_role"):
+            cek = st.text_input(
+                "Alamat yang ingin dicek",
+                placeholder="0x...",
+                key="cek_alamat",
+            ).strip()
+            periksa_role = st.form_submit_button("Periksa Role", type="primary")
+
+        if periksa_role:
             if not Web3.is_address(cek):
                 ui.notif("err", "Format alamat wallet tidak valid.")
             else:
                 cek = Web3.to_checksum_address(cek)
-                roles = chain.daftar_role(konteks.kontrak, cek)
+                roles = _role_tampilan(
+                    konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan, cek
+                )
                 ui.kartu(
                     "Status Role",
                     [
                         ("Alamat", ui.mono(cek)),
-                        (
-                            "Role",
-                            ", ".join(roles) if roles else "Pengguna biasa",
-                        ),
+                        ("Role", ", ".join(roles) if roles else "Pengguna biasa"),
                         ("Aktif", ui.badge("Ya", "ok") if roles else ui.badge("Tidak", "muted")),
                     ],
                 )
@@ -537,7 +640,7 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
             ui.notif("info", "Belum ada akun yang dikonfigurasi di Secrets.")
         else:
             for i, a in enumerate(konteks.akun, start=1):
-                roles = chain.daftar_role(konteks.kontrak, a.alamat)
+                roles = _role_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan, a.alamat)
                 role_text = ", ".join(roles) if roles else "Pengguna"
 
                 kolom_nomor, kolom_alamat, kolom_role = st.columns(
@@ -582,7 +685,9 @@ def halaman_tentang(konteks: Konteks, akun: Akun | None) -> None:
             "Smart Contract",
             [
                 ("Nama", "SertifikasiProduk"),
-                ("Versi Kontrak", konteks.kontrak.functions.versiKontrak().call()),
+                ("Versi Kontrak", _metadata_kontrak(
+                    konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan
+                )["versi"]),
                 ("Alamat", ui.mono(konteks.alamat_kontrak)),
                 ("Standar", "ERC-721 (sertifikat)"),
                 ("Jaringan", konteks.jaringan),
@@ -653,7 +758,7 @@ HALAMAN = {
 
 
 def _label_akun(konteks: Konteks, a: Akun) -> str:
-    roles = chain.daftar_role(konteks.kontrak, a.alamat)
+    roles = _role_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan, a.alamat)
     nomor = konteks.akun.index(a) + 1
     status = f" ({', '.join(roles)})" if roles else ""
     return f"Akun {nomor}{status} · {ui.alamat_pendek(a.alamat)}"
@@ -711,6 +816,10 @@ Lihat `docs/DEPLOYMENT.md` untuk langkah lengkap.
         )
         st.divider()
 
+        if st.button("Segarkan data blockchain", use_container_width=True):
+            _bersihkan_cache_tampilan()
+            st.rerun()
+
         akun: Akun | None = None
         if konteks.akun:
             akun = st.selectbox(
@@ -725,13 +834,9 @@ Lihat `docs/DEPLOYMENT.md` untuk langkah lengkap.
             )
 
         if akun:
-            roles = chain.daftar_role(konteks.kontrak, akun.alamat)
+            roles = _role_tampilan(konteks.kontrak, konteks.alamat_kontrak, konteks.jaringan, akun.alamat)
             alamat_akun = Web3.to_checksum_address(akun.alamat)
-            saldo = float(
-                konteks.w3.from_wei(
-                    konteks.w3.eth.get_balance(alamat_akun), "ether"
-                )
-            )
+            saldo = _saldo_eth(konteks.w3, konteks.jaringan, alamat_akun)
             ui.kartu(
                 "Wallet",
                 [
