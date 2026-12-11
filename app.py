@@ -532,19 +532,32 @@ def halaman_pengaturan(konteks: Konteks, akun: Akun | None) -> None:
                     ],
                 )
 
-    with st.expander("Daftar akun yang dapat dipakai"):
-        ui.tabel(
-            ["#", "Alamat", "Role"],
-            [
-                [
-                    i,
-                    ui.mono(ui.alamat_pendek(a.alamat, 8, 6)),
-                    ", ".join(chain.daftar_role(konteks.kontrak, a.alamat))
-                    or "Pengguna",
-                ]
-                for i, a in enumerate(konteks.akun)
-            ],
-        )
+    with st.expander("Daftar akun yang dapat dipakai", expanded=True):
+        if not konteks.akun:
+            ui.notif("info", "Belum ada akun yang dikonfigurasi di Secrets.")
+        else:
+            for i, a in enumerate(konteks.akun, start=1):
+                roles = chain.daftar_role(konteks.kontrak, a.alamat)
+                role_text = ", ".join(roles) if roles else "Pengguna"
+
+                kolom_nomor, kolom_alamat, kolom_role = st.columns(
+                    [0.06, 0.68, 0.26]
+                )
+
+                with kolom_nomor:
+                    st.write(f"**{i}**")
+
+                with kolom_alamat:
+                    st.caption(f"User {i} · Alamat wallet")
+                    # st.code menampilkan alamat utuh dan menyediakan tombol copy.
+                    st.code(a.alamat, language=None)
+
+                with kolom_role:
+                    st.caption("Role")
+                    st.write(role_text)
+
+                if i < len(konteks.akun):
+                    st.divider()
 
 
 def halaman_tentang(konteks: Konteks, akun: Akun | None) -> None:
@@ -639,8 +652,11 @@ HALAMAN = {
 # =====================================================================
 
 
-def _label_akun(a: Akun) -> str:
-    return f"{a.label} · {ui.alamat_pendek(a.alamat)}"
+def _label_akun(konteks: Konteks, a: Akun) -> str:
+    roles = chain.daftar_role(konteks.kontrak, a.alamat)
+    nomor = konteks.akun.index(a) + 1
+    status = f" ({', '.join(roles)})" if roles else ""
+    return f"Akun {nomor}{status} · {ui.alamat_pendek(a.alamat)}"
 
 
 def main() -> None:
@@ -700,7 +716,7 @@ Lihat `docs/DEPLOYMENT.md` untuk langkah lengkap.
             akun = st.selectbox(
                 "Akun aktif",
                 konteks.akun,
-                format_func=_label_akun,
+                format_func=lambda a: _label_akun(konteks, a),
                 key="akun_aktif",
             )
         else:
