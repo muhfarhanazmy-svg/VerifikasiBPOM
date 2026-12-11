@@ -358,9 +358,10 @@ def _normalisasi_key(private_key: str) -> str:
 
 def _akun_rpc(w3: Web3) -> list[Akun]:
     sumber = [
-        ("USER_1_PRIVATE_KEY", "User 1"),
+        ("USER_1_PRIVATE_KEY", "Admin"),
         ("USER_2_PRIVATE_KEY", "User 2"),
         ("USER_3_PRIVATE_KEY", "User 3"),
+        ("USER_4_PRIVATE_KEY", "User 4"),
     ]
 
     akun: list[Akun] = []
